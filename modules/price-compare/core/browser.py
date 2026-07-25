@@ -225,9 +225,8 @@ class BrowserManager:
         """
         self._ensure_context(platform)
         page = self._context.new_page()
-        # 双注入：确保当前页和未来子页面都生效
+        # add_init_script 会在所有新导航时执行，无需再加 evaluate
         page.add_init_script(STEALTH_JS + ZKH_WAF_JS)
-        page.evaluate(STEALTH_JS + ZKH_WAF_JS)
         return page
 
     # ── 渲染模式 ──
