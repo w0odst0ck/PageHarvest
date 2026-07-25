@@ -1,8 +1,11 @@
 """
 震坤行 — 爬虫模块
 
-直接 Playwright 导航到搜索页，获取 SSR HTML。
-不经过主页交互，避免 WAF。
+两种使用方式：
+  1. search(keyword) — 独立调用，自动创建/关闭 page
+  2. search_multi(browser, keywords) — 批量搜索，复用一个 page（推荐）
+
+[优化] 复用 page 而非每次新建，减少 WAF 触发次数。参考 crawler-template。
 """
 
 from core.browser import BrowserManager
@@ -11,34 +14,125 @@ from core.logger import get_logger
 
 log = get_logger()
 
+SEARCH_INPUT_SELECTOR = 'input[placeholder*="请输入产品名称"]'
+HOMEPAGE_URL = "https://www.zkh.com/"
+
 
 def search(keyword: str) -> str | None:
-    """
-    搜索关键词，返回 SSR 渲染后的 HTML。
+    """独立搜索：自动创建浏览器 + page（单次调用）"""
+    with BrowserManager(headless=True) as browser:
+        html, _ = _do_search(browser, keyword)
+        return html
 
-    使用 Playwright 直接导航到搜索页 URL，不需要任何交互。
+
+def search_multi(browser: BrowserManager, keywords: list[str]) -> list:
     """
-    url = config.SEARCH_URL.format(keyword=keyword)
+    批量搜索：复用一个 page 完成所有关键词搜索。
+    减少 page 创建次数，降低 WAF 触发概率。
+
+    Args:
+        browser: 共享 BrowserManager 实例
+        keywords: 搜索关键词列表
+
+    Returns:
+        [(keyword, html|None, error|None), ...]
+    """
+    results = []
+    page = None
+
+    for kw in keywords:
+        need_close = False
+        try:
+            html, page_obj = _do_search(browser, kw, reused_page=page)
+            if page is None and page_obj is not None:
+                page = page_obj  # 持有首次创建的 page
+            results.append((kw, html, None))
+        except Exception as e:
+            results.append((kw, None, str(e)))
+
+    if page:
+        try:
+            page.close()
+        except Exception:
+            pass
+
+    return results
+
+
+def _do_search(browser: BrowserManager, keyword: str,
+               reused_page=None):
+    """
+    主页搜索框流程：加载主页 → 输入关键词 → 回车 → 取 HTML。
+
+    Args:
+        browser: BrowserManager
+        keyword: 搜索词
+        reused_page: 复用已有 page（None 则新建）
+
+    Returns:
+        (html|None, page) — page 遇到关键字复用逻辑时返回
+    """
+    import time
     log.debug(config.PLATFORM_NAME, f"搜索: {keyword}")
 
-    with BrowserManager(headless=True) as browser:
-        # 加载搜索页（直接导航，不经过主页）
-        result = browser.search_render(
-            url=url,
-            platform="zkh",
-            wait_timeout=20,
-            stealth=True,
-        )
+    own_page = reused_page is None
+    page = reused_page or browser.new_page(platform="zkh")
 
-        if result.get("blocked"):
-            log.warning(config.PLATFORM_NAME,
-                        f"搜索被拦: {result['blocked']}")
-            return None
+    try:
+        if own_page:
+            # 首次：加载主页 + 移除 WAF 遮罩
+            page.goto(HOMEPAGE_URL, wait_until="domcontentloaded", timeout=20000)
+            time.sleep(2)
+            _remove_waf(page)
 
-        if result["success"]:
-            log.info(config.PLATFORM_NAME, f"搜索成功: {len(result['html'])} 字节")
-            return result["html"]
+        # 输入关键词 → 搜索
+        _fill_and_search(page, keyword)
 
-        log.error(config.PLATFORM_NAME,
-                  f"搜索失败: {result.get('error', '未知')}")
-        return None
+        html = page.content()
+        result_url = page.url
+        log.debug(config.PLATFORM_NAME, f"结果页: {result_url[:80]}")
+        log.info(config.PLATFORM_NAME, f"成功: {len(html)} 字节")
+
+        return html, page if own_page else None
+
+    except Exception as e:
+        log.error(config.PLATFORM_NAME, f"失败 [{keyword}]: {e}")
+        return None, page if own_page else None
+    finally:
+        if own_page and reused_page is None:
+            try:
+                page.close()
+            except Exception:
+                pass
+
+
+def _remove_waf(page):
+    """注入 WAF 遮罩移除脚本"""
+    page.evaluate("""() => {
+        const el = document.getElementById('waf_nc_block');
+        if (el) el.remove();
+        new MutationObserver(() => {
+            const e = document.getElementById('waf_nc_block');
+            if (e) e.remove();
+        }).observe(document.documentElement, { childList: true, subtree: true });
+    }""")
+
+
+def _fill_and_search(page, keyword: str):
+    """在主页搜索框输入关键词并触发搜索"""
+    import time
+
+    search_input = page.locator(SEARCH_INPUT_SELECTOR)
+    search_input.wait_for(timeout=10000)
+
+    # 清空 → 填入
+    search_input.click()
+    page.keyboard.select_all()
+    page.keyboard.delete()
+    page.keyboard.type(keyword, delay=80)  # 模拟真人打字
+    time.sleep(0.5)
+
+    # 回车
+    page.keyboard.press("Enter")
+    page.wait_for_load_state("networkidle", timeout=25000)
+    time.sleep(2)

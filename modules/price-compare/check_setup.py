@@ -1,7 +1,6 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 """
-快速验证：检查项目依赖和目录结构
+快速验证：检查项目依赖和目录结构（ZKH-only）
 """
 import os
 import sys
@@ -11,15 +10,13 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 print("=" * 50)
-print("price-compare 基建验证")
+print("price-compare 基建验证 (ZKH-only)")
 print("=" * 50)
 
 # 1. 目录结构
 expected = [
-    'input', 'output/raw', 'core', 'cookies', 'docs',
-    'platforms/alibaba_1688', 'platforms/zkh',
-    'platforms/jd_industrial', 'platforms/gongpinhui', 'platforms/ehsy',
-    'platforms/_template',
+    'input', 'output', 'core', 'cookies',
+    'platforms/zkh',
 ]
 for d in expected:
     path = os.path.join(PROJECT_ROOT, d)
@@ -29,13 +26,9 @@ for d in expected:
 # 2. 核心文件
 files = [
     'main.py', 'config.py', 'README.md', 'requirements.txt',
-    'core/loader.py', 'core/exporter.py', 'core/logger.py', 'core/utils.py',
-    'platforms/__init__.py',
-    'platforms/alibaba_1688/__init__.py', 'platforms/alibaba_1688/config.py',
+    'core/loader.py', 'core/exporter.py', 'core/logger.py', 'core/utils.py', 'core/browser.py',
     'platforms/zkh/__init__.py', 'platforms/zkh/config.py',
-    'platforms/_template/__init__.py', 'platforms/_template/config.py',
-    'platforms/_template/crawler.py', 'platforms/_template/parser.py', 'platforms/_template/matcher.py',
-    'docs/ARCHITECTURE.md', 'docs/HOW_TO_ADD_PLATFORM.md',
+    'platforms/zkh/crawler.py', 'platforms/zkh/parser.py', 'platforms/zkh/matcher.py',
 ]
 for f in files:
     path = os.path.join(PROJECT_ROOT, f)
@@ -51,16 +44,14 @@ if os.path.exists(input_path):
 else:
     print(f"\n  [INPUT] 文件缺失: {input_path}")
 
-# 4. 平台注册表
-from platforms import get_active, get_all
-active = get_active()
-all_p = get_all()
-print(f"\n  [REGISTRY] 已注册: {len(all_p)} 个平台")
-for p in all_p:
-    flag = 'ACTIVE' if p['enabled'] else 'PLANNED'
-    print(f"    {flag} [{p['tier']}] {p['name']} ({p['status']})")
+    # 尝试 全部商品.xlsx
+    alt_path = os.path.join(PROJECT_ROOT, 'input', '全部商品.xlsx')
+    if os.path.exists(alt_path):
+        from core.loader import load
+        products = load(alt_path)
+        print(f"  [INPUT] 全部商品.xlsx → {len(products)} 条商品")
 
-# 5. Python 依赖
+# 4. Python 依赖
 try:
     import requests
     import bs4

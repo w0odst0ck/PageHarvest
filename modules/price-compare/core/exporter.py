@@ -1,4 +1,4 @@
-"""合并各平台结果，输出比价表"""
+"""合并 ZKH 比价结果，输出 xlsx"""
 
 import os
 import pandas as pd
@@ -13,7 +13,7 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
 
     Args:
         products: loader 输出的标准商品列表
-        platform_results: { "1688": {...}, "震坤行": {...} }
+        platform_results: { "震坤行": {...} }
         output_dir: 输出目录
     """
     os.makedirs(output_dir, exist_ok=True)
@@ -34,7 +34,6 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
             '项目': prod.get('project', ''),
         }
 
-        # 计算河姆渡毛利率
         cost = prod.get('cost') or 0
         price = prod.get('our_price') or 0
         if cost > 0:
@@ -60,7 +59,6 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
                 row[f'{pname}_置信度'] = ''
                 row[f'{pname}_标题'] = ''
 
-        # 全平台最低价 + 价差
         if all_prices:
             min_price = min(all_prices)
             row['全平台最低价'] = min_price
@@ -77,14 +75,14 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
 
         rows.append(row)
 
-    # 输出 Sheet 1: 比价总览
+    # Sheet 1: 比价总览
     df_main = pd.DataFrame(rows)
     path_main = os.path.join(output_dir, 'price_compare.xlsx')
 
     with pd.ExcelWriter(path_main, engine='openpyxl') as writer:
         df_main.to_excel(writer, sheet_name='比价总览', index=False)
 
-    # 输出 Sheet 2: 未匹配清单
+    # Sheet 2: 未匹配清单
     unmatched_rows = []
     for pname, presult in platform_results.items():
         for u in presult.get('unmatched', []):
