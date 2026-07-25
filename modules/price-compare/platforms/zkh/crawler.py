@@ -107,13 +107,25 @@ def _do_search(browser: BrowserManager, keyword: str,
 
 
 def _remove_waf(page):
-    """注入 WAF 遮罩移除脚本"""
+    """移除 WAF 遮罩 + Ant Design 弹窗"""
     page.evaluate("""() => {
+        // 1. 移除 WAF 遮罩
         const el = document.getElementById('waf_nc_block');
         if (el) el.remove();
+        // 2. 关闭 Ant Design 模态框（登录/通知弹窗）
+        const modal = document.querySelector('.ant-modal-wrap');
+        if (modal) {
+            const closeBtn = modal.querySelector('.ant-modal-close');
+            if (closeBtn) closeBtn.click();
+            else modal.remove();
+        }
+        // 3. 移除所有遮罩层
+        document.querySelectorAll('.ant-modal-mask, .ant-modal-wrap').forEach(e => e.remove());
+        // 4. 持续监听移除
         new MutationObserver(() => {
             const e = document.getElementById('waf_nc_block');
             if (e) e.remove();
+            document.querySelectorAll('.ant-modal-wrap, .ant-modal-mask').forEach(m => m.remove());
         }).observe(document.documentElement, { childList: true, subtree: true });
     }""")
 
@@ -127,8 +139,8 @@ def _fill_and_search(page, keyword: str):
 
     # 清空 → 填入
     search_input.click()
-    page.keyboard.select_all()
-    page.keyboard.delete()
+    page.keyboard.press('Control+a')
+    page.keyboard.press('Delete')
     page.keyboard.type(keyword, delay=80)  # 模拟真人打字
     time.sleep(0.5)
 
