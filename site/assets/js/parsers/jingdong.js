@@ -25,7 +25,7 @@ const JDParser = (() => {
   function detect(html) {
     // URL 模式
     if (/item\.jd\.com\/(\d+)/.test(html)) return true;
-    if (/search\.jd\.com\/Search/.test(html)) return true;
+    if (/search\.jd\.com\/Search|re\.jd\.com\/search/.test(html)) return true;
 
     // DOM 特征（含 jd.com 时快速通道）
     if (html.includes('jd.com') && (
@@ -34,7 +34,8 @@ const JDParser = (() => {
       html.includes('pageConfig') ||
       html.includes('parameter2 p-parameter-list') ||
       html.includes('choose-attr-') ||
-      html.includes('goods-item-wrap-new')
+      html.includes('goods-item-wrap-new') ||
+      html.includes('data-sku') && html.includes('goodsCardWrapper')
     )) return true;
 
     // 无 jd.com 时的兜底检测（离线保存的页面可能无源 URL）
@@ -121,9 +122,124 @@ const JDParser = (() => {
   function parseSearch(html) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
+
+    // 策略 1：SPA 格式（React 2025+）— div[data-sku] 锚定商品卡片
+    let items = parseSearchSPA(doc);
+    if (items.length > 0) return items;
+
+    // 策略 2：传统 SSR 格式 — li.gl-item / .search_result_item
+    items = parseSearchTraditional(doc);
+    return items;
+  }
+
+  /**
+   * SPA 格式搜索页解析 (React 2025+)
+   *
+   * JD 搜索页重写为 React SPA，CSS Modules 哈希类名不可靠。
+   * 通过 div[data-sku] 锚定商品卡片，属性启发式提取字段。
+   *
+   * 适配: search.jd.com/Search, re.jd.com/search
+   */
+  function parseSearchSPA(doc) {
+    const items = [];
+    const cards = doc.querySelectorAll('div[data-sku]');
+
+    for (const card of cards) {
+      const sku = card.getAttribute('data-sku');
+      if (!sku || sku === 'true' || sku === '' || sku.length < 4) continue;
+
+      const p = {};
+
+      // ── 标题：取 card 内第一个 span[title] / div[title] ──
+      const titleEl = card.querySelector('span[title], div[title]');
+      p.title = titleEl ? (titleEl.getAttribute('title') || titleEl.textContent).trim() : '';
+
+      // ── 价格：从渲染文本中提取 ¥ 金额（¥ 和数字可能分属不同标签） ──
+      const allPrices = [];
+      const priceText = card.textContent;
+      const priceRe = /[\u00a5\uffe5]([\d.]+)/g;
+      let m;
+      while ((m = priceRe.exec(priceText)) !== null) {
+        const v = parseFloat(m[1]);
+        if (v > 0.01 && v < 100000) allPrices.push(v);
+      }
+      if (allPrices.length > 0) {
+        p.price_min = Math.min(...allPrices);
+        p.price_max = Math.max(...allPrices);
+      } else {
+        p.price_min = 0;
+        p.price_max = 0;
+      }
+
+      // ── 商品ID：直接取 data-sku ──
+      p.product_id = sku;
+
+      // ── 链接 ──
+      p.link = 'https://item.jd.com/' + sku + '.html';
+
+      // ── 图片：card 内第一张 img[data-src]（排除极小图标） ──
+      let imgUrl = '';
+      const imgs = card.querySelectorAll('img[data-src]');
+      for (const img of imgs) {
+        const src = img.getAttribute('data-src') || '';
+        if (src.includes('360buyimg') || src.includes('jd.com')) {
+          imgUrl = src;
+          if (!imgUrl.startsWith('http')) imgUrl = 'https:' + imgUrl;
+          break;
+        }
+      }
+      if (!imgUrl) {
+        const img = card.querySelector('img');
+        if (img) {
+          const src = img.getAttribute('src') || '';
+          if (src.includes('360buyimg') || src.includes('jd.com')) {
+            imgUrl = src;
+            if (!imgUrl.startsWith('http')) imgUrl = 'https:' + imgUrl;
+          }
+        }
+      }
+      p.image = imgUrl;
+
+      // ── 店铺名：取包含'店'/'自营'/'专区'/'旗舰'的 span ──
+      let shop = '';
+      const allSpans = card.querySelectorAll('span');
+      for (const span of allSpans) {
+        const text = span.textContent.trim();
+        if (text && (text.includes('店') || text.includes('自营') || text.includes('专区'))) {
+          shop = text;
+          break;
+        }
+      }
+      p.shop_name = shop;
+
+      // ── 评价数：span[title*="已售"] / 文本含"已售" ──
+      let sales = '';
+      for (const span of allSpans) {
+        const t = span.getAttribute('title') || span.textContent;
+        if (t.includes('已售') || t.includes('万+') || /[\d.]*万?\+?/.test(t)) {
+          const raw = t.trim();
+          if (raw.includes('已售') || raw.includes('万+') || raw.includes('条评价')) {
+            sales = raw;
+            break;
+          }
+        }
+      }
+      p.sales = sales;
+
+      if (p.title) items.push(p);
+    }
+
+    return items;
+  }
+
+  /**
+   * 传统 SSR 格式搜索页解析
+   *
+   * 适配: list.jd.com/list.html（旧版页面）
+   */
+  function parseSearchTraditional(doc) {
     const items = [];
 
-    // 搜索页商品卡片选择器（多版本兼容）
     const cards = doc.querySelectorAll(
       '.gl-item, [class*="goods-item"], .search_result_item, [class*="product-item"]'
     );
@@ -507,9 +623,11 @@ const JDParser = (() => {
   function detectPageType(html) {
     // 搜索页特征优先检查（搜索页 HTML 中也包含 item.jd.com/ 的商品链接）
     if (html.includes('search.jd.com/Search') ||
+        html.includes('re.jd.com/search') ||
         html.includes('gl-item') ||
         html.includes('goods-item-wrap-new') ||
-        html.includes('search_result_item')) {
+        html.includes('search_result_item') ||
+        html.includes('data-sku') && html.includes('search.jd.com')) {
       return 'search';
     }
     // 详情页特征
