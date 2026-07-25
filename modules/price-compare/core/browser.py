@@ -11,12 +11,36 @@ Playwright 浏览器管理器（单例模式）
 
 import json
 import time
+import os
 import atexit
 from pathlib import Path
 from typing import Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 COOKIE_DIR = PROJECT_ROOT / "cookies"
+
+# 代理解析
+_PROXY = ""
+
+def _resolve_proxy():
+    """获取代理地址，优先级: config.PROXY_URL > HTTPS_PROXY > http_proxy > 直连"""
+    global _PROXY
+    if _PROXY:
+        return _PROXY
+    try:
+        from importlib import import_module
+        cfg = import_module("config")
+        if getattr(cfg, "PROXY_URL", ""):
+            _PROXY = cfg.PROXY_URL
+            return _PROXY
+    except Exception:
+        pass
+    for var in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]:
+        val = os.environ.get(var, "")
+        if val:
+            _PROXY = val
+            return _PROXY
+    return ""
 
 # ── 单例状态 ──
 _playwright = None
@@ -130,16 +154,20 @@ class BrowserManager:
         if _browser is None:
             raise RuntimeError("BrowserManager 未启动")
 
-        self._context = _browser.new_context(
-            locale="zh-CN",
-            timezone_id="Asia/Shanghai",
-            viewport={"width": 1920, "height": 1080},
-            user_agent=(
+        ctx_kwargs = {
+            "locale": "zh-CN",
+            "timezone_id": "Asia/Shanghai",
+            "viewport": {"width": 1920, "height": 1080},
+            "user_agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/126.0.0.0 Safari/537.36"
             ),
-        )
+        }
+        proxy_url = _resolve_proxy()
+        if proxy_url:
+            ctx_kwargs["proxy"] = {"server": proxy_url}
+        self._context = _browser.new_context(**ctx_kwargs)
         # 注入反检测脚本（add_init_script 作用在未来导航的页面上）
         self._context.add_init_script(STEALTH_JS)
         self._context.add_init_script(ZKH_WAF_JS)
