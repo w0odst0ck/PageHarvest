@@ -427,7 +427,6 @@ def _parse_kv(text: str) -> tuple:
 def to_unified_detail(zkh: ZkhDetail) -> dict:
     """转换为 core.schema.UnifiedDetail 兼容的字典"""
     pid = zkh.product_id or zkh.sku_code
-    all_imgs = list(dict.fromkeys(zkh.main_images))
     return {
         "platform": "震坤行",
         "product_id": pid,
@@ -446,11 +445,10 @@ def to_unified_detail(zkh: ZkhDetail) -> dict:
         "listing_date": "",
         "main_images": zkh.main_images,
         "detail_images": [],
-        "all_images": all_imgs,
         "videos": [],
-        "sku_count": len(zkh.sku_variants),
+        "sku_count": 0,
         "attributes": zkh.attributes,
-        "sku_matrix": [asdict(v) for v in zkh.sku_variants],
+        "sku_matrix": [],
         "color_options": [],
         "raw_data": zkh.raw_data,
     }
