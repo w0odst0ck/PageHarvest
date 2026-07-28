@@ -38,9 +38,6 @@ _PLATFORM_SIGNATURES: dict[str, list[str]] = {
         "zkh.com",
         "震坤行",
         "private.zkh.com/PRODUCT/BIG",
-        "行家精选",
-        "订货编码",
-        "sku-number",
         "gallery-slick-box",
     ],
     "1688": [
