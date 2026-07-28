@@ -36,17 +36,18 @@ def match(target: dict, candidates: list[dict]) -> Optional[dict]:
     if not candidates:
         return _unmatched(target, "搜索无结果")
 
+    target_sku = _clean(target.get("sku", ""))
     target_brand = _clean(target.get("brand", ""))
     target_model = _clean(target.get("model", ""))
 
-    if not target_brand and not target_model:
-        return _unmatched(target, "无品牌/型号信息，无法匹配")
+    if not target_sku and not target_brand and not target_model:
+        return _unmatched(target, "无 SKU/品牌/型号信息，无法匹配")
 
     best = None
     best_tier = 0
 
     for c in candidates:
-        tier, detail = _score(target_brand, target_model, c)
+        tier, detail = _score(target_brand, target_model, target_sku, c)
         if tier > best_tier:
             best_tier = tier
             best = c
@@ -67,15 +68,15 @@ def match(target: dict, candidates: list[dict]) -> Optional[dict]:
 
 # ── 分层评分 ──
 
-def _score(brand: str, model: str, candidate: dict) -> tuple[int, str]:
+def _score(brand: str, model: str, target_sku: str, candidate: dict) -> tuple[int, str]:
     """返回 (tier_level, reason)"""
     c_title = _clean(candidate.get("title", ""))
     c_brand = _clean(candidate.get("brand", ""))
     c_model = _clean(candidate.get("model", ""))
     c_sku = _clean(candidate.get("sku", ""))
 
-    # T1: SKU 精确匹配
-    if c_sku and c_sku == model:
+    # T1: SKU 精确匹配（目标 SKU 与候选 SKU 比较）
+    if target_sku and c_sku and c_sku == target_sku:
         return 100, "SKU精确匹配"
 
     # T2: 品牌+型号全匹配（候选 JSON 有独立字段）
@@ -100,7 +101,10 @@ def _score(brand: str, model: str, candidate: dict) -> tuple[int, str]:
         score += 15
     if model and c_model and model == c_model:
         score += 15
-    if score >= 30:
+    # 要求至少型号出现在标题中，且总分 >= 40
+    if model and model in c_title and score >= 30:
+        return 30, f"标题模糊匹配(score={score})"
+    if score >= 40:
         return 30, f"标题模糊匹配(score={score})"
 
     return 0, "不匹配"
@@ -117,10 +121,10 @@ def _tier_label(tier: int) -> str:
 
 
 def _clean(s: str) -> str:
-    """清理品牌/型号：去空格、转小写"""
+    """清理品牌/型号：标准化空白、转小写（保留单空格分隔）"""
     if not s:
         return ""
-    return re.sub(r"\s+", "", s).strip().lower()
+    return re.sub(r"\s+", " ", s).strip().lower()
 
 
 def _unmatched(target: dict, reason: str) -> dict:

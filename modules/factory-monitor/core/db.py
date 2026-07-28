@@ -70,6 +70,34 @@ CREATE INDEX IF NOT EXISTS idx_factory_snapshots_time   ON factory_snapshots(sna
 CREATE INDEX IF NOT EXISTS idx_product_snapshots_factory ON product_snapshots(factory_id);
 CREATE INDEX IF NOT EXISTS idx_alerts_factory           ON alerts(factory_id);
 CREATE INDEX IF NOT EXISTS idx_alerts_resolved          ON alerts(resolved);
+
+CREATE TABLE IF NOT EXISTS categories (
+    id            INTEGER PRIMARY KEY,
+    keyword       TEXT    NOT NULL UNIQUE,
+    label         TEXT    NOT NULL,
+    filter_tags   TEXT    DEFAULT '[]',
+    encoding      TEXT    NOT NULL DEFAULT 'gbk',
+    alert_config  TEXT    DEFAULT '{}',
+    enabled       INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL,
+    last_run      TEXT
+);
+
+CREATE TABLE IF NOT EXISTS factory_categories (
+    factory_id  INTEGER NOT NULL REFERENCES factories(id),
+    category_id INTEGER NOT NULL REFERENCES categories(id),
+    PRIMARY KEY (factory_id, category_id)
+);
+
+CREATE TABLE IF NOT EXISTS run_log (
+    id          INTEGER PRIMARY KEY,
+    category_id INTEGER REFERENCES categories(id),
+    run_type    TEXT    NOT NULL,
+    started_at  TEXT    NOT NULL,
+    finished_at TEXT,
+    status      TEXT    NOT NULL DEFAULT 'running',
+    result      TEXT    DEFAULT '{}'
+);
 """
 
 
@@ -100,7 +128,11 @@ class MonitorDB:
     def __enter__(self):
         return self
 
-    def __exit__(self, *args):
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type is None:
+            self.conn.commit()
+        else:
+            self.conn.rollback()
         self.close()
 
     # ── Schema ──
@@ -137,6 +169,7 @@ class MonitorDB:
                 has_yellow_tag = COALESCE(?, has_yellow_tag),
                 location       = COALESCE(NULLIF(?,''), location),
                 years_on_1688  = COALESCE(?, years_on_1688),
+                gold_medal_rank= COALESCE(NULLIF(?,''), gold_medal_rank),
                 labels_json    = COALESCE(NULLIF(?,''), labels_json),
                 area_sqm       = COALESCE(?, area_sqm),
                 employees      = COALESCE(NULLIF(?,''), employees),
@@ -147,7 +180,8 @@ class MonitorDB:
               area_sqm, employees, product_tags, now,
               shop_name, card_url, catalog_url,
               cert_level, int(has_yellow_tag),
-              location, years_on_1688, labels_json,
+              location, years_on_1688, gold_medal_rank,
+              labels_json,
               area_sqm, employees, product_tags))
         self.conn.commit()
         row = self.conn.execute(
@@ -155,7 +189,15 @@ class MonitorDB:
         ).fetchone()
         return row["id"] if row else -1
 
-    def get_active_factories(self) -> list[sqlite3.Row]:
+    def get_active_factories(self, category_id: int | None = None) -> list[sqlite3.Row]:
+        if category_id:
+            return self.conn.execute(
+                "SELECT f.* FROM factories f "
+                "JOIN factory_categories fc ON f.id = fc.factory_id "
+                "WHERE f.status = 'active' AND fc.category_id = ? "
+                "ORDER BY f.id",
+                (category_id,)
+            ).fetchall()
         return self.conn.execute(
             "SELECT * FROM factories WHERE status = 'active' ORDER BY id"
         ).fetchall()
@@ -252,6 +294,107 @@ class MonitorDB:
 
     # ── 查询 ──
 
+    # ── 品类 ──
+
+    def upsert_category(self, keyword: str, label: str,
+                        filter_tags: list[str] | None = None,
+                        encoding: str = "gbk") -> int:
+        """插入或更新品类，返回 category.id"""
+        now = datetime.now(timezone.utc).isoformat()
+        tags_json = json.dumps(filter_tags or [], ensure_ascii=False)
+        self.conn.execute("""
+            INSERT INTO categories (keyword, label, filter_tags, encoding, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(keyword) DO UPDATE SET
+                label       = ?,
+                filter_tags = ?,
+                encoding    = ?
+        """, (keyword, label, tags_json, encoding, now,
+              label, tags_json, encoding))
+        self.conn.commit()
+        row = self.conn.execute(
+            "SELECT id FROM categories WHERE keyword = ?", (keyword,)
+        ).fetchone()
+        return row["id"] if row else -1
+
+    def get_all_categories(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM categories ORDER BY id"
+        ).fetchall()
+
+    def get_category(self, category_id: int) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM categories WHERE id = ?", (category_id,)
+        ).fetchone()
+
+    def get_category_by_keyword(self, keyword: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM categories WHERE keyword = ?", (keyword,)
+        ).fetchone()
+
+    def set_category_enabled(self, category_id: int, enabled: bool):
+        self.conn.execute(
+            "UPDATE categories SET enabled = ? WHERE id = ?",
+            (int(enabled), category_id)
+        )
+        self.conn.commit()
+
+    def delete_category(self, category_id: int):
+        """删除品类及关联。"""
+        self.conn.execute(
+            "DELETE FROM factory_categories WHERE category_id = ?", (category_id,)
+        )
+        self.conn.execute(
+            "DELETE FROM categories WHERE id = ?", (category_id,)
+        )
+        self.conn.commit()
+
+    # ── 数据清理 ──
+
+    def count_old_snapshots(self, keep: int = 5) -> dict[str, int]:
+        """统计各表中可清理的旧数据行数。"""
+        result = {}
+        for table, id_col in [
+            ("factory_snapshots", "factory_id"),
+            ("product_snapshots", "factory_id"),
+        ]:
+            count = self.conn.execute(f"""
+                SELECT COUNT(*) as c FROM {table}
+                WHERE id NOT IN (
+                    SELECT id FROM (
+                        SELECT id, ROW_NUMBER() OVER (
+                            PARTITION BY {id_col} ORDER BY snapshot_time DESC
+                        ) AS rn FROM {table}
+                    ) WHERE rn <= ?
+                )
+            """, (keep,)).fetchone()["c"]
+            result[table] = count
+        # run_log
+        result["run_log"] = 0
+        return result
+
+    def cleanup_old_snapshots(self, keep: int = 5) -> dict[str, int]:
+        """清理各表中超出 keep 次数的旧数据，返回删除数。"""
+        result = {}
+        for table, id_col in [
+            ("factory_snapshots", "factory_id"),
+            ("product_snapshots", "factory_id"),
+        ]:
+            deleted = self.conn.execute(f"""
+                DELETE FROM {table}
+                WHERE id NOT IN (
+                    SELECT id FROM (
+                        SELECT id, ROW_NUMBER() OVER (
+                            PARTITION BY {id_col} ORDER BY snapshot_time DESC
+                        ) AS rn FROM {table}
+                    ) WHERE rn <= ?
+                )
+            """, (keep,))
+            result[table] = deleted.rowcount
+        self.conn.commit()
+        result["run_log"] = 0
+        return result
+
     def get_latest_factory_snapshot(self, factory_id: int) -> sqlite3.Row | None:
         return self.conn.execute("""
             SELECT * FROM factory_snapshots
@@ -277,5 +420,7 @@ class MonitorDB:
         return self.conn.execute("""
             SELECT * FROM product_snapshots
             WHERE factory_id = ? AND snapshot_time = ?
+              AND sales_30d IS NOT NULL
             ORDER BY sales_30d DESC
+            LIMIT 10
         """, (factory_id, last_ts)).fetchall()

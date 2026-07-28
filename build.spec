@@ -37,7 +37,7 @@ a = Analysis(
     datas=DATAS,
     hiddenimports=[
         'flask', 'werkzeug', 'jinja2', 'markupsafe', 'click',
-        'itsdangerous', 'blinker', 'flask_cors',
+        'itsdangerous', 'blinker',
         'openpyxl', 'bs4', 'charset_normalizer',
         'soupsieve', 'chardet',
     ],

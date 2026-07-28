@@ -9,7 +9,7 @@ SEARCH_URL = "https://www.zkh.com/search.html?keywords={keyword}"
 INITIAL_DATA_KEYS = ["productList", "list", "data.list"]
 
 # Playwright 等待选择器（等待 SSR 数据渲染完成）
-WAIT_SELECTOR = "#__NEXT_DATA__,#__NUXT__,script"
+WAIT_SELECTOR = "#__NEXT_DATA__,#__NUXT__"
 
 # 是否使用 Playwright（True=Playwright, False=requests）
 USE_PLAYWRIGHT = True

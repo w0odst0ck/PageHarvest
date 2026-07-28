@@ -55,8 +55,8 @@ def parse(html: str) -> list[dict]:
         # 同时从 DOM 提取价格映射
         price_map = _parse_dom_prices(html)
 
-        for item in json_items:
-            candidate = _normalize_item(item, price_map)
+        for idx, item in enumerate(json_items):
+            candidate = _normalize_item(item, price_map, idx)
             if candidate:
                 candidates.append(candidate)
     else:
@@ -95,18 +95,8 @@ def _parse_initial_data(html: str) -> list[dict]:
                 items = _find_product_list(data)
                 if items:
                     return items
-            except (json.JSONDecodeError, Exception):
+            except Exception:
                 continue
-
-    # 最后尝试：找任何包含 productList 的 JSON 块
-    for m in re.finditer(r'\{[^{}]*"productList"[^{}]*\}', html):
-        try:
-            data = json.loads(m.group())
-            items = _find_product_list(data)
-            if items:
-                return items
-        except Exception:
-            continue
 
     return []
 

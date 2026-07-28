@@ -73,7 +73,7 @@ class BrowserManager:
     def __enter__(self):
         return self.start()
 
-    def __exit__(self, *args):
+    def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
     # ── 页面 ──
@@ -87,7 +87,8 @@ class BrowserManager:
                         如需更快可传 'domcontentloaded'，
                         遇到长连接页面不要用 'networkidle'。
         """
-        assert self._context is not None, "浏览器未启动，请先调用 start()"
+        if self._context is None:
+            raise RuntimeError("浏览器未启动，请先调用 start()")
         page = self._context.new_page()
         page.add_init_script("""
             Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
@@ -133,23 +134,28 @@ class BrowserManager:
             True=登录成功, False=超时
         """
         page = self.new_page(url)
-        logger.info("请在打开的浏览器中完成 1688 登录（超时 %ds）", timeout_s)
-        deadline = time.time() + timeout_s
-        while time.time() < deadline:
-            if "login.1688.com" not in page.url:
-                self.save_cookies()
-                page.close()
-                logger.info("登录成功，Cookie 已保存")
-                return True
-            time.sleep(2)
-        page.close()
-        logger.warning("登录超时")
-        return False
+        try:
+            logger.info("请在打开的浏览器中完成 1688 登录（超时 %ds）", timeout_s)
+            deadline = time.time() + timeout_s
+            while time.time() < deadline:
+                if "login.1688.com" not in page.url:
+                    self.save_cookies()
+                    logger.info("登录成功，Cookie 已保存")
+                    return True
+                time.sleep(2)
+            logger.warning("登录超时")
+            return False
+        finally:
+            page.close()
 
     def check_login(self) -> bool:
         """检查当前 Cookie 是否有效"""
         page = self.new_page("https://www.1688.com/")
-        time.sleep(3)
-        valid = "login.1688.com" not in page.url
-        page.close()
+        try:
+            page.wait_for_load_state("networkidle", timeout=15_000)
+            valid = "login.1688.com" not in page.url
+        except Exception:
+            valid = False
+        finally:
+            page.close()
         return valid

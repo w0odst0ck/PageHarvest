@@ -7,20 +7,18 @@
 评分维度：
   - 认证等级: 超级工厂=30, 实力商家=20, 普通=5
   - 开店年限: min(years/10, 1) * 15
-  - 响应率 ×15
-  - 履约率 ×15
-  - 回头率 ×10
+  - 响应率 ×15（来自最新 factory_snapshot）
+  - 履约率 ×15（来自最新 factory_snapshot）
+  - 回头率 ×10（来自最新 factory_snapshot）
   - 行家精选标签: +10
   - 金牌货盘: +5
   合计 = 100
 
 用法：
-    python -m engine.scorer --category-keyword 小夜灯 --top 10
-    python -m engine.scorer --category-keyword 吸顶灯 --top 20
+    python -m engine.scorer --top 10
 """
 
 import argparse
-import json
 import logging
 import sys
 from pathlib import Path
@@ -42,6 +40,18 @@ DEFAULT_CERT_WEIGHT = 5
 YELLOW_TAG_BONUS = 10
 GOLD_MEDAL_BONUS = 5
 YEAR_MAX = 10
+
+# scored_rank 列（如不存在则添加）
+_SCORED_RANK_COL = "scored_rank INTEGER"
+
+
+def _ensure_scored_rank_column(db: MonitorDB):
+    """确保 factories 表有 scored_rank 列。"""
+    cols = [row["name"] for row in db.conn.execute("PRAGMA table_info(factories)")]
+    if "scored_rank" not in cols:
+        db.conn.execute("ALTER TABLE factories ADD COLUMN scored_rank INTEGER")
+        db.conn.commit()
+        logger.info("已添加 scored_rank 列到 factories 表")
 
 
 def _safe_rate(val):
@@ -65,14 +75,14 @@ def _score_factory(f) -> int:
     years = f["years_on_1688"] or 0
     score += int(min(years / YEAR_MAX, 1.0) * 15)
 
-    # 3. 响应率（0-15）
-    score += int(_safe_rate(f["response_rate"]) * 15)
+    # 3. 响应率（0-15） — 来自 factory_snapshots
+    score += int(_safe_rate(f.get("response_rate")) * 15)
 
-    # 4. 履约率（0-15）
-    score += int(_safe_rate(f["fulfillment_rate"]) * 15)
+    # 4. 履约率（0-15） — 来自 factory_snapshots
+    score += int(_safe_rate(f.get("fulfillment_rate")) * 15)
 
-    # 5. 回头率（0-10）
-    score += int(_safe_rate(f["repurchase_rate"]) * 10)
+    # 5. 回头率（0-10） — 来自 factory_snapshots
+    score += int(_safe_rate(f.get("repurchase_rate")) * 10)
 
     # 6. 行家精选标签（0-10）
     if f["has_yellow_tag"]:
@@ -85,14 +95,28 @@ def _score_factory(f) -> int:
     return min(score, 100)
 
 
-def score_factories(db: MonitorDB, category_id: int, top_n: int = 10) -> list[dict]:
+def score_factories(db: MonitorDB, top_n: int = 10) -> list[dict]:
     """
-    对品类下所有 active 工厂评分，写入 scored_rank，返回排名列表。
+    对所有 active 工厂评分，写入 scored_rank，返回排名列表。
 
     Returns:
         [{"rank", "factory_id", "shop_name", "score"}, ...]
     """
-    factories = db.get_active_factories(category_id=category_id)
+    _ensure_scored_rank_column(db)
+
+    # JOIN factories 与最新 factory_snapshot 获取响应率/履约率/回头率
+    factories = db.conn.execute("""
+        SELECT f.*, fs.response_rate, fs.fulfillment_rate, fs.repurchase_rate
+        FROM factories f
+        LEFT JOIN (
+            SELECT factory_id, response_rate, fulfillment_rate, repurchase_rate,
+                   ROW_NUMBER() OVER (PARTITION BY factory_id ORDER BY snapshot_time DESC) AS rn
+            FROM factory_snapshots
+        ) fs ON f.id = fs.factory_id AND fs.rn = 1
+        WHERE f.status = 'active'
+        ORDER BY f.id
+    """).fetchall()
+
     scored = []
 
     for f in factories:
@@ -117,9 +141,9 @@ def score_factories(db: MonitorDB, category_id: int, top_n: int = 10) -> list[di
     db.conn.commit()
 
     logger.info("评分完成: %d 家工厂, Top %d:", len(scored), top_n)
-    for item in scored[:top_n]:
+    for rank, item in enumerate(scored[:top_n], start=1):
         logger.info("  #%d  %s  (%d分  %s  %d年)",
-                    scored.index(item) + 1,
+                    rank,
                     item["shop_name"][:25],
                     item["score"], item["cert_level"], item["years"])
 
@@ -128,8 +152,6 @@ def score_factories(db: MonitorDB, category_id: int, top_n: int = 10) -> list[di
 
 def main():
     parser = argparse.ArgumentParser(description="工厂评分引擎")
-    parser.add_argument("--category", type=int, default=None)
-    parser.add_argument("--category-keyword", default=None)
     parser.add_argument("--top", type=int, default=10,
                         help="保留 Top N 家")
     args = parser.parse_args()
@@ -137,25 +159,7 @@ def main():
     db = MonitorDB(DB_PATH)
     db.ensure_schema()
 
-    # 解析品类
-    cid = None
-    if args.category_keyword:
-        c = db.get_category_by_keyword(args.category_keyword)
-        if not c:
-            print(f"  未找到品类: {args.category_keyword}")
-            db.close()
-            return
-        cid = c["id"]
-        print(f"  品类: {c['keyword']} id={cid}")
-    elif args.category:
-        cid = args.category
-
-    if cid is None:
-        print("  请指定品类: --category 或 --category-keyword")
-        db.close()
-        return
-
-    scored = score_factories(db, cid, top_n=args.top)
+    scored = score_factories(db, top_n=args.top)
     print(f"\n  评分完成: {len(scored)} 家工厂, 保留 Top {args.top}")
     print(f"\n  Top {args.top}:")
     for i, item in enumerate(scored[:args.top], 1):

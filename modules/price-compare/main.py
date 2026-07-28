@@ -62,7 +62,8 @@ def main():
     log.info("MAIN", f"输入: {global_config.INPUT_FILE}")
 
     # 检查 WAF 会话
-    _check_session()
+    if not _check_session():
+        sys.exit(1)
 
     # 1. 加载询价单
     input_path = os.path.join(PROJECT_ROOT, global_config.INPUT_FILE)

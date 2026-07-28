@@ -8,6 +8,8 @@
 [优化] 复用 page 而非每次新建，减少 WAF 触发次数。参考 crawler-template。
 """
 
+import time
+
 from core.browser import BrowserManager
 from . import config
 from core.logger import get_logger
@@ -21,14 +23,28 @@ HOMEPAGE_URL = "https://www.zkh.com/"
 def search(keyword: str) -> str | None:
     """独立搜索：自动创建浏览器 + page（单次调用）"""
     with BrowserManager(headless=True) as browser:
-        html, _ = _do_search(browser, keyword)
-        return html
+        page = browser.new_page(platform="zkh")
+        try:
+            page.goto(HOMEPAGE_URL, wait_until="domcontentloaded", timeout=20000)
+            time.sleep(2)
+            _remove_waf(page)
+            _fill_and_search(page, keyword)
+            html = page.content()
+            log.info(config.PLATFORM_NAME, f"成功: {len(html)} 字节")
+            return html
+        except Exception as e:
+            log.error(config.PLATFORM_NAME, f"搜索失败 [{keyword}]: {e}")
+            return None
+        finally:
+            try:
+                page.close()
+            except Exception:
+                pass
 
 
 def search_multi(browser: BrowserManager, keywords: list[str]) -> list:
     """
-    批量搜索：复用一个 page 完成所有关键词搜索。
-    减少 page 创建次数，降低 WAF 触发概率。
+    批量搜索：复用同一个 page 完成所有关键词搜索。
 
     Args:
         browser: 共享 BrowserManager 实例
@@ -37,73 +53,36 @@ def search_multi(browser: BrowserManager, keywords: list[str]) -> list:
     Returns:
         [(keyword, html|None, error|None), ...]
     """
+    if not keywords:
+        return []
+
+    page = browser.new_page(platform="zkh")
     results = []
-    page = None
 
-    for kw in keywords:
-        need_close = False
-        try:
-            html, page_obj = _do_search(browser, kw, reused_page=page)
-            if page is None and page_obj is not None:
-                page = page_obj  # 持有首次创建的 page
-            results.append((kw, html, None))
-        except Exception as e:
-            results.append((kw, None, str(e)))
+    try:
+        for i, kw in enumerate(keywords):
+            try:
+                if i == 0:
+                    # 首次：加载主页 + 移除 WAF
+                    page.goto(HOMEPAGE_URL, wait_until="domcontentloaded", timeout=20000)
+                    time.sleep(2)
+                    _remove_waf(page)
 
-    if page:
+                _fill_and_search(page, kw)
+                html = page.content()
+                log.debug(config.PLATFORM_NAME, f"结果页: {page.url[:80]}")
+                log.info(config.PLATFORM_NAME, f"成功: {len(html)} 字节")
+                results.append((kw, html, None))
+            except Exception as e:
+                log.error(config.PLATFORM_NAME, f"搜索失败 [{kw}]: {e}")
+                results.append((kw, None, str(e)))
+    finally:
         try:
             page.close()
         except Exception:
             pass
 
     return results
-
-
-def _do_search(browser: BrowserManager, keyword: str,
-               reused_page=None):
-    """
-    主页搜索框流程：加载主页 → 输入关键词 → 回车 → 取 HTML。
-
-    Args:
-        browser: BrowserManager
-        keyword: 搜索词
-        reused_page: 复用已有 page（None 则新建）
-
-    Returns:
-        (html|None, page) — page 遇到关键字复用逻辑时返回
-    """
-    import time
-    log.debug(config.PLATFORM_NAME, f"搜索: {keyword}")
-
-    own_page = reused_page is None
-    page = reused_page or browser.new_page(platform="zkh")
-
-    try:
-        if own_page:
-            # 首次：加载主页 + 移除 WAF 遮罩
-            page.goto(HOMEPAGE_URL, wait_until="domcontentloaded", timeout=20000)
-            time.sleep(2)
-            _remove_waf(page)
-
-        # 输入关键词 → 搜索
-        _fill_and_search(page, keyword)
-
-        html = page.content()
-        result_url = page.url
-        log.debug(config.PLATFORM_NAME, f"结果页: {result_url[:80]}")
-        log.info(config.PLATFORM_NAME, f"成功: {len(html)} 字节")
-
-        return html, page if own_page else None
-
-    except Exception as e:
-        log.error(config.PLATFORM_NAME, f"失败 [{keyword}]: {e}")
-        return None, page if own_page else None
-    finally:
-        if own_page and reused_page is None:
-            try:
-                page.close()
-            except Exception:
-                pass
 
 
 def _remove_waf(page):
@@ -132,8 +111,6 @@ def _remove_waf(page):
 
 def _fill_and_search(page, keyword: str):
     """在主页搜索框输入关键词并触发搜索"""
-    import time
-
     search_input = page.locator(SEARCH_INPUT_SELECTOR)
     search_input.wait_for(timeout=10000)
 
