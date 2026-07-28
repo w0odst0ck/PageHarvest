@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pageharvest"
+version = "0.1.0"
+description = "PageHarvest — 多平台商品数据采集 & 选品分析框架"
+requires-python = ">=3.10"
+dependencies = [
+    "flask>=3.0.0",
+    "flask-cors>=4.0.0",
+    "beautifulsoup4>=4.12.0",
+    "requests>=2.31.0",
+    "openpyxl>=3.1.0",
+    "pandas>=2.0.0",
+    "charset-normalizer>=3.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = [
+    "api*",
+    "cli*",
+    "core*",
+    "gap*",
+    "pipeline*",
+    "platforms*",
+    "selection*",
+    "web*",
+]
+
+[tool.setuptools.package-data]
+web = ["templates/*", "static/*", "static/**/*"]
+
+[tool.setuptools]
+zip-safe = false

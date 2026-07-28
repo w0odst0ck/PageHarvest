@@ -10,6 +10,7 @@ data/
 dist/
 build/
 *.spec
+!build.spec
 
 # Web 运行时生成
 src/web/static/detail-images/
@@ -74,4 +75,4 @@ node_modules/
 /package-lock.json
 /test_jd.js
 /test_jd_browser.html
-site/assets/test/*_real.*
+site/assets/test/
