@@ -64,5 +64,7 @@ except ImportError as e:
     print(f"\n  [DEPS] 缺少依赖: {e}")
 
 print(f"\n{'=' * 50}")
+if any('MISSING' in l for l in open(os.path.join(PROJECT_ROOT, __file__)).read().split('\n') if '[MISSING]' in l):
+    sys.exit(1)
 print("基建验证完成")
 print(f"{'=' * 50}")

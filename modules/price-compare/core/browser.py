@@ -1,25 +1,24 @@
 """
-Playwright 浏览器管理器（单例模式）
+Playwright 浏览器管理器
 
-统一管理浏览器生命周期。
+统一管理浏览器生命周期。每个实例独立管理自己的 playwright/browser，
+不再使用全局单例，消除线程安全和引用计数问题。
 
 模式来源: crawler-template PATTERNS.md
   - Cookie 持久化使用原始 JSON 而非 storage_state（更可控）
   - add_init_script + evaluate 双注入确保反检测生效
-  - restart() 支持运行时切换有头/无头模式
 """
 
 import json
 import time
 import os
-import atexit
 from pathlib import Path
 from typing import Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 COOKIE_DIR = PROJECT_ROOT / "cookies"
 
-# 代理解析
+# 代理解析（缓存代理地址）
 _PROXY = ""
 
 def _resolve_proxy():
@@ -41,30 +40,6 @@ def _resolve_proxy():
             _PROXY = val
             return _PROXY
     return ""
-
-# ── 单例状态 ──
-_playwright = None
-_browser = None
-_ref_count = 0
-
-
-def _cleanup():
-    global _playwright, _browser
-    if _browser:
-        try:
-            _browser.close()
-        except Exception:
-            pass
-        _browser = None
-    if _playwright:
-        try:
-            _playwright.stop()
-        except Exception:
-            pass
-        _playwright = None
-
-
-atexit.register(_cleanup)
 
 # ── 反检测脚本 ──
 STEALTH_JS = """
@@ -89,61 +64,50 @@ ZKH_WAF_JS = """
 
 
 class BrowserManager:
-    """Playwright 浏览器管理器（单例）。"""
+    """Playwright 浏览器管理器（每个实例独立管理）。"""
 
     def __init__(self, headless: bool = True):
         self.headless = headless
+        self._playwright = None
+        self._browser = None
         self._context = None
 
     def __enter__(self):
-        global _playwright, _browser, _ref_count
         from playwright.sync_api import sync_playwright
-
-        if _playwright is None:
-            _playwright = sync_playwright().start()
-        if _browser is None:
-            _browser = _playwright.chromium.launch(
-                headless=self.headless,
-                args=[
-                    "--disable-blink-features=AutomationControlled",
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-gpu",
-                ],
-            )
-        _ref_count += 1
+        self._playwright = sync_playwright().start()
+        self._browser = self._playwright.chromium.launch(
+            headless=self.headless,
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-gpu",
+            ],
+        )
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        global _ref_count
         self._close_context()
-        _ref_count -= 1
+        if self._browser:
+            try:
+                self._browser.close()
+            except Exception:
+                pass
+            self._browser = None
+        if self._playwright:
+            try:
+                self._playwright.stop()
+            except Exception:
+                pass
+            self._playwright = None
 
     def restart(self, headless: bool | None = None):
         """重启浏览器，可选切换有头/无头模式。"""
-        self._close_context()
-        global _browser, _playwright
-        if _browser:
-            try:
-                _browser.close()
-            except Exception:
-                pass
-            _browser = None
-        if _playwright:
-            try:
-                _playwright.stop()
-            except Exception:
-                pass
-            _playwright = None
+        self.__exit__(None, None, None)
         if headless is not None:
             self.headless = headless
-        return self.__enter__()
-
-    @staticmethod
-    def shutdown():
-        global _playwright, _browser, _ref_count
-        _ref_count = 0
-        _cleanup()
+        self.__enter__()
+        return self
 
     def _cookie_path(self, platform: str) -> Path:
         return COOKIE_DIR / f"cookies_{platform}.json"
@@ -151,7 +115,7 @@ class BrowserManager:
     def _ensure_context(self, platform: str = "zkh"):
         if self._context:
             return
-        if _browser is None:
+        if self._browser is None:
             raise RuntimeError("BrowserManager 未启动")
 
         ctx_kwargs = {
@@ -167,7 +131,7 @@ class BrowserManager:
         proxy_url = _resolve_proxy()
         if proxy_url:
             ctx_kwargs["proxy"] = {"server": proxy_url}
-        self._context = _browser.new_context(**ctx_kwargs)
+        self._context = self._browser.new_context(**ctx_kwargs)
         # 注入反检测脚本（add_init_script 作用在未来导航的页面上）
         self._context.add_init_script(STEALTH_JS)
         self._context.add_init_script(ZKH_WAF_JS)
@@ -182,7 +146,7 @@ class BrowserManager:
                 pass
             self._context = None
 
-    # ── Cookie 管理（原始 JSON，非 storage_state） ──
+    # ── Cookie 管理 ──
 
     def _load_cookies(self, platform: str):
         """从 JSON 加载 Cookie（context.add_cookies 模式）"""
@@ -193,12 +157,13 @@ class BrowserManager:
             with open(path) as f:
                 cookies = json.load(f)
             self._context.add_cookies(cookies)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"  ⚠️  Cookie 加载失败: {e}")
 
     def save_cookies(self, platform: str = "zkh"):
         """保存 Cookie 到 JSON 文件"""
         if not self._context:
+            print("  ⚠️  浏览器未启动，无法保存 Cookie")
             return
         COOKIE_DIR.mkdir(parents=True, exist_ok=True)
         cookies = self._context.cookies()

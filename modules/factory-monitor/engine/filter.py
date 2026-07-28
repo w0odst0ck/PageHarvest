@@ -55,22 +55,26 @@ def run_filter(db: MonitorDB, threshold: int = 2) -> dict:
     factories = db.get_active_factories()
     for f in factories:
         fid = f["id"]
-        products = db.get_latest_product_snapshots(fid)
-        if not products:
+        try:
+            products = db.get_latest_product_snapshots(fid)
+            if not products:
+                continue
+
+            total = len(products)
+            hits = sum(1 for p in products if _is_lighting_product(p["title"] or ""))
+            verdict = "active" if hits >= threshold else "paused"
+
+            if verdict == "paused":
+                db.update_factory_status(fid, "paused")
+                paused_count += 1
+            else:
+                active_count += 1
+
+            details.append((f["shop_name"], hits, total, verdict))
+            logger.debug("%s: %d/%d → %s", f["shop_name"], hits, total, verdict)
+        except Exception as e:
+            logger.error("过滤工厂 %s (id=%d) 失败: %s", f.get("shop_name", "?"), fid, e)
             continue
-
-        total = len(products)
-        hits = sum(1 for p in products if _is_lighting_product(p["title"] or ""))
-        verdict = "active" if hits >= threshold else "paused"
-
-        if verdict == "paused":
-            db.update_factory_status(fid, "paused")
-            paused_count += 1
-        else:
-            active_count += 1
-
-        details.append((f["shop_name"], hits, total, verdict))
-        logger.debug("%s: %d/%d → %s", f["shop_name"], hits, total, verdict)
 
     return {"active": active_count, "paused": paused_count, "details": details}
 

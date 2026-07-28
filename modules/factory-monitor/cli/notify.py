@@ -22,17 +22,15 @@ logger = logging.getLogger(__name__)
 
 def notify_pending_alerts() -> int:
     """检查未处理预警并输出摘要，返回预警数"""
-    db = MonitorDB(DB_PATH)
-    db.ensure_schema()
+    with MonitorDB(DB_PATH) as db:
+        db.ensure_schema()
 
-    alerts = db.get_unresolved_alerts()
-    if not alerts:
-        db.close()
-        return 0
+        alerts = db.get_unresolved_alerts()
+        if not alerts:
+            return 0
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     today_alerts = [a for a in alerts if a["triggered_at"].startswith(today)]
-    total_msg = ""
 
     if today_alerts:
         print(f"\n{'=' * 45}")
@@ -45,13 +43,11 @@ def notify_pending_alerts() -> int:
             ts = a["triggered_at"][:19]
             print(f"  {level_icon} [{ts}] {name}")
             print(f"      {a['message']}")
-            total_msg += f"\n    {level_icon} {a['message']}"
 
     if len(alerts) > len(today_alerts):
         print(f"\n  📋 还有 {len(alerts) - len(today_alerts)} 条历史未处理预警")
         print(f"     查看全部: python -m cli.query alerts")
 
-    db.close()
     return len(today_alerts)
 
 

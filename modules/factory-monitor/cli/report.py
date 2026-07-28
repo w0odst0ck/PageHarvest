@@ -9,6 +9,7 @@
 """
 
 import argparse
+import html
 import json
 import logging
 import sys
@@ -288,9 +289,9 @@ def generate_report(db: MonitorDB, output_dir: str | Path, open_browser: bool = 
         factory_rows.append(
             f"<tr>"
             f"<td>{f['id']}</td>"
-            f"<td><a href='{f['shop_url']}' target='_blank' style='color:#2563eb;text-decoration:none'>{f['shop_name']}</a></td>"
-            f"<td>{cert}</td>"
-            f"<td>{f['location'] or '-'}</td>"
+            f"<td><a href='{html.escape(f['shop_url'] or '')}' target='_blank' style='color:#2563eb;text-decoration:none'>{html.escape(f['shop_name'] or '')}</a></td>"
+            f"<td>{html.escape(cert)}</td>"
+            f"<td>{html.escape(f['location'] or '-')}</td>"
             f"<td>{years}</td>"
             f"<td>{products}</td>"
             f"<td>{top10}</td>"
@@ -308,7 +309,7 @@ def generate_report(db: MonitorDB, output_dir: str | Path, open_browser: bool = 
             alert_items.append(
                 f'<div class="alert-item {alert_class}">'
                 f'<span class="alert-level {lv_class}">{a["alert_level"]}</span>'
-                f'<strong>{a["shop_name"]}</strong> — {a["message"]}'
+                f'<strong>{html.escape(a["shop_name"])}</strong> — {html.escape(a["message"] or "")}'
                 f'</div>'
             )
         alerts_html = f"""

@@ -34,9 +34,13 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
             '项目': prod.get('project', ''),
         }
 
-        cost = prod.get('cost') or 0
-        price = prod.get('our_price') or 0
-        if cost > 0:
+        cost = prod.get('cost')
+        if cost is None or (isinstance(cost, float) and pd.isna(cost)):
+            cost = 0
+        price = prod.get('our_price')
+        if price is None or (isinstance(price, float) and pd.isna(price)):
+            price = 0
+        if cost and cost > 0:
             row['河姆渡毛利率'] = round((price - cost) / cost * 100, 1)
         else:
             row['河姆渡毛利率'] = ''
@@ -49,11 +53,12 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
                 if r.get('sku') == sku:
                     matched = r
                     break
-            if matched and matched.get('price') is not None:
-                row[pname] = matched['price']
+            p = matched.get('price') if matched else None
+            if p is not None:
+                row[pname] = p
                 row[f'{pname}_置信度'] = matched.get('confidence', '')
                 row[f'{pname}_标题'] = matched.get('title', '')
-                all_prices.append(matched['price'])
+                all_prices.append(p)
             else:
                 row[pname] = ''
                 row[f'{pname}_置信度'] = ''
@@ -62,8 +67,9 @@ def export(products: list[dict], platform_results: dict, output_dir: str):
         if all_prices:
             min_price = min(all_prices)
             row['全平台最低价'] = min_price
-            row['价差(河-最低)'] = round(price - min_price, 2) if price else ''
-            if price > 0 and min_price > 0:
+            diff = round(price - min_price, 2) if price else ''
+            row['价差(河-最低)'] = diff if diff != '' or price == 0 else ''
+            if price and price > 0 and min_price and min_price > 0:
                 ratio = round((price - min_price) / min_price * 100, 1)
                 row['溢价(河比最低高%)'] = ratio
             else:

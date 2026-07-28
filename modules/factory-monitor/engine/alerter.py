@@ -26,6 +26,15 @@ THRESHOLD_SALES_SURGE = 0.50        # Top10 总销量增幅 ≥50%
 THRESHOLD_BLACK_HORSE_PCT = 0.20   # 前 20%
 
 
+def _has_unresolved_alert(db: MonitorDB, factory_id: int, alert_type: str) -> bool:
+    """检查工厂是否存在未处理的同类型告警。"""
+    row = db.conn.execute(
+        "SELECT 1 FROM alerts WHERE factory_id=? AND alert_type=? AND resolved=0 LIMIT 1",
+        (factory_id, alert_type)
+    ).fetchone()
+    return row is not None
+
+
 def run_alerts(db: MonitorDB) -> int:
     """遍历所有工厂，检测预警规则，返回新增预警数"""
     factories = db.get_active_factories()
@@ -47,24 +56,26 @@ def run_alerts(db: MonitorDB) -> int:
         current, previous = rows[0], rows[1]
 
         # ── 🔴 数据异常：商品数骤降 ──
-        if (previous["total_products"]
-                and current["total_products"]
+        if (previous["total_products"] is not None
+                and current["total_products"] is not None
                 and previous["total_products"] > 0):
             drop = (previous["total_products"] - current["total_products"]) / previous["total_products"]
             if drop >= THRESHOLD_PRODUCT_DROP:
-                msg = f"商品数从 {previous['total_products']} 降至 {current['total_products']}（{-drop*100:.0f}%）"
-                db.add_alert(fid, "red", "product_drop", msg)
-                alerted += 1
+                msg = f"商品数从 {previous['total_products']} 降至 {current['total_products']}（{drop*100:.0f}%）"
+                if not _has_unresolved_alert(db, fid, "product_drop"):
+                    db.add_alert(fid, "red", "product_drop", msg)
+                    alerted += 1
 
         # ── 🔵 增长信号：Top10 总销量增幅 ──
-        if (previous["top10_avg_sales"]
-                and current["top10_avg_sales"]
+        if (previous["top10_avg_sales"] is not None
+                and current["top10_avg_sales"] is not None
                 and previous["top10_avg_sales"] > 0):
             surge = (current["top10_avg_sales"] - previous["top10_avg_sales"]) / previous["top10_avg_sales"]
             if surge >= THRESHOLD_SALES_SURGE:
                 msg = f"Top10 均销从 {previous['top10_avg_sales']:.0f} 涨至 {current['top10_avg_sales']:.0f}（+{surge*100:.0f}%）"
-                db.add_alert(fid, "blue", "sales_surge", msg)
-                alerted += 1
+                if not _has_unresolved_alert(db, fid, "sales_surge"):
+                    db.add_alert(fid, "blue", "sales_surge", msg)
+                    alerted += 1
 
     return alerted
 
