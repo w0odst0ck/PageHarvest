@@ -1,0 +1,20 @@
+# PageHarvest — Reasonix 项目配置
+# 红线（.guard.md）：src/core src/platforms src/selection src/gap src/pipeline
+# 已用 chmod a-w 做 OS 级只读保护 + git skip-worktree，Reasonix 无法写入。
+# 如需修改红线文件：先 chmod +w 再改，改完恢复 a-w。
+
+config_version = 1
+language = "zh"
+
+[sandbox]
+# workspace_root 默认 = 项目根：文件写入器被限制在项目内，symlink/.. 无法逃逸
+# forbid_read：禁止 agent 读取/列出的路径（绝对路径或 ${HOME}/${VAR}，不用 ~）
+# 项目无 .env；如日后新增含密钥的 .env，取消下面注释
+# forbid_read = ["${HOME}/.env", ".env"]
+
+[sandbox.bash]
+# Linux 下默认 OS sandbox（bubblewrap）：命令写入仅限项目根 + 系统缓存目录
+# 注：doctor 实测 network 默认 true；需要禁网任务时显式设 network = false
+
+[permissions]
+# 默认 Ask；自动化调用用 `reasonix run --auto` 覆盖为自动批准
