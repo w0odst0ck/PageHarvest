@@ -68,7 +68,15 @@ const JDParser = (() => {
     };
 
     // 预解析 DOM（9MB 页面只解析一次）
-    const doc = new DOMParser().parseFromString(html, 'text/html');
+    // 预处理：jsdom 29 的 background 简写重组（replaceBackgroundShorthand）对
+    // 非法 background 值（如真实页面里 url(...) 后无空格直接跟 position/size 的
+    // 坏 CSS）返回 undefined 后取 .length 崩溃；把这类简写改名为长属性
+    // background-image 即可绕开该路径（解析器不依赖 style 值，语义无影响）。
+    const safeHtml = html.replace(
+      /(style\s*=["'][^"']*?)\bbackground\s*:(?=\s*(?:\/\*[\s\S]*?\*\/\s*)?url\()/gi,
+      '$1background-image:'
+    );
+    const doc = new DOMParser().parseFromString(safeHtml, 'text/html');
 
     // ── 1. product_id ──
     detail.product_id = extractProductId(html);
