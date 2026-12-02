@@ -1,3 +1,8 @@
+/*
+ * ⚠️ 自动生成，不要直接改这个文件。
+ * 真源：phcore/parsers/alibaba/index.js
+ * 同步：node sync-site-parsers.js
+ */
 /**
  * 1688 (Alibaba) 搜索页 + 详情页解析器
  *
@@ -26,16 +31,24 @@ const AlibabaParser = (() => {
   }
 
   function isSearchPage(html) {
+    // 只认 1688 自己的搜索页标记。goods-item-wrap-new 是震坤行的商品卡片
+    // class，放在这里会让震坤行页面被判成 1688 搜索页。
     return html.includes('s.1688.com/selloffer') ||
            html.includes('offer_search.htm') ||
            html.includes('class="offer-list-item-wrap"') ||
-           html.includes('class="search-offer-item"') ||
-           html.includes('goods-item-wrap-new');
+           html.includes('class="search-offer-item"');
   }
 
   function isDetailPage(html) {
-    return html.includes('detail.1688.com/offer/') &&
-           !isSearchPage(html);
+    if (isSearchPage(html)) return false;
+
+    // 原先只看 URL 里有没有 detail.1688.com/offer/，但扩展拿到的页面
+    // 可能来自不同域名（移动站、国际站），离线 HTML 也不一定保留这段。
+    // 加上真实结构判断：详情页才有商品属性表。
+    if (html.includes('detail.1688.com/offer/')) return true;
+
+    const attrs = extractAttributes(parseHtml(html), html);
+    return Object.keys(attrs).length > 0;
   }
 
   function detectPageType(html) {
@@ -512,3 +525,14 @@ const AlibabaParser = (() => {
   };
 
 })();
+
+/* 浏览器侧导出
+ *
+ * 这个脚本用 `const AlibabaParser = (() => {...})()` 声明。const 是词法绑定，
+ * 不挂到 globalThis，而 Chrome 的 executeScript 每个文件独立执行，
+ * 后面的文件看不见前面文件的 const。
+ * 所以显式挂一次；Node 侧不受影响（vm 里同样会挂，dispatch 用全局名取）。
+ */
+if (typeof globalThis !== 'undefined') {
+  globalThis.AlibabaParser = AlibabaParser;
+}

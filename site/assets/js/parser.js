@@ -15,7 +15,19 @@ const PageHarvestParser = (() => {
 
   // ── 平台检测 ──
 
+  // 走 phcore 的调度逻辑，和扩展/CLI 用同一份判断。
+  // 原先这里自己写了一份顺序（alibaba 优先），与 phcore（zkh 优先）不同。
+  // 修掉跨平台误判后两种顺序结果一致，但两份代码迟早会再分叉。
+  const dispatch = (typeof __PHCore !== 'undefined' && __PHCore.createDispatch)
+    ? __PHCore.createDispatch((platform) => {
+        const table = { zkh: ZKHParser, alibaba: AlibabaParser, jingdong: JDParser };
+        return table[platform] || null;
+      })
+    : null;
+
   function detectPlatform(html) {
+    if (dispatch) return dispatch.detectPlatform(html) || 'unknown';
+    // 兜底：dispatch-core 没加载时退回本地判断
     if (AlibabaParser.detect(html)) return 'alibaba';
     if (ZKHParser.detect(html)) return 'zkh';
     if (JDParser.detect(html)) return 'jingdong';
