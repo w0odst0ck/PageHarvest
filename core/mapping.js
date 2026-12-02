@@ -151,15 +151,32 @@ function parseCount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : 0;
   if (typeof value !== 'string') return 0;
 
-  // 兼容「50万+」「已售 1,234 件」「销量: 300」等写法：先摘出第一个数字
-  const text = value.replace(/[,，\s]/g, '');
-  const wan = text.match(/([\d.]+)万/);
+  const raw = value.replace(/[,，]/g, '');
+  const compact = raw.replace(/\s/g, '');
+
+  // 优先：紧邻销量语义词的数字（成交 / 销量 / 已售 / 评价 / 人付款）
+  // 这样「3件起订, 成交 100+」取 100，而不是取起订量 3。
+  const nearKeyword = raw.match(
+    /(?:成交|销量|已售|售出|评价|付款|人收货|人付款)[^\d]{0,6}([\d.]+)\s*万?/,
+  );
+  if (nearKeyword) {
+    const wanUnit = /万/.test(raw.slice(nearKeyword.index, nearKeyword.index + nearKeyword[0].length));
+    const n = parseFloat(nearKeyword[1]);
+    if (Number.isFinite(n)) return Math.trunc(wanUnit ? n * 10000 : n);
+  }
+
+  // 其次：「数字+万」直接判定
+  const wan = compact.match(/([\d.]+)万/);
   if (wan) {
     const n = parseFloat(wan[1]);
     return Number.isFinite(n) ? Math.trunc(n * 10000) : 0;
   }
 
-  const plain = text.match(/([\d.]+)/);
+  // 最后：纯数字串（含 100+ 这种写法）。
+  // 文案里带促销/起订语义的数字不是销量（满100减10、3件起订），直接放弃。
+  if (/满|减|折|元|￥|¥|起订/.test(raw)) return 0;
+
+  const plain = compact.match(/^([\d.]+)/) || compact.match(/([\d.]+)/);
   return plain ? Math.trunc(parseFloat(plain[1])) || 0 : 0;
 }
 
