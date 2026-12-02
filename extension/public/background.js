@@ -16,21 +16,41 @@ const INJECT_FILES = [
 /** 对指定标签页跑一次解析 */
 async function parseTab(tabId) {
   const results = await chrome.scripting.executeScript({
-    target: { tabId },
+    // 只注入主 frame。不指定 frameIds 时页面里的 iframe 也会被注入，
+    // 返回多个结果，取「最后一个」可能拿到 iframe 的 undefined。
+    target: { tabId, frameIds: [0] },
     files: INJECT_FILES,
   });
 
-  // executeScript 返回每个 frame 的结果；只注入主 frame，取最后一个
-  const last = results[results.length - 1];
-  return last?.result || { ok: false, error: '注入未返回结果' };
+  const first = results[0];
+  return first?.result || { ok: false, error: '注入未返回结果' };
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'ph:parse') {
-    parseTab(message.tabId)
-      .then(sendResponse)
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true; // 异步响应
+const RESTRICTED = /^(chrome|edge|about|devtools|chrome-extension):/i;
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type !== 'ph:parse') return false;
+
+  // 只接受本扩展自己的页面（popup）发来的请求。否则任何能发消息的上下文
+  // 都能指定 tabId，往任意标签页注入脚本。
+  if (sender.id !== chrome.runtime.id || sender.tab) {
+    sendResponse({ ok: false, error: '非法请求来源' });
+    return false;
   }
-  return false;
+  if (!Number.isInteger(message.tabId)) {
+    sendResponse({ ok: false, error: '缺少有效的标签页' });
+    return false;
+  }
+
+  parseTab(message.tabId)
+    .then(sendResponse)
+    .catch((error) => {
+      const raw = error?.message || String(error);
+      // Chrome 对受限页面抛英文技术错误，转成用户能看懂的
+      const friendly = /cannot be scripted|Cannot access|extensions gallery|chrome:\/\//i.test(raw)
+        ? '这个页面不允许扩展读取（浏览器内部页 / 扩展商店）'
+        : `读取失败：${raw}`;
+      sendResponse({ ok: false, error: friendly });
+    });
+  return true; // 异步响应
 });

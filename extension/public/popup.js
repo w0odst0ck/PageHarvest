@@ -133,8 +133,23 @@ function exportXlsx() {
   const sheetRows = rows.map((row) => {
     const flat = {};
     for (const [k, v] of Object.entries(row)) {
-      if (v && typeof v === 'object') continue; // 嵌套对象（attributes/images）不进表
-      flat[k] = v;
+      if (v === undefined || v === null) {
+        flat[k] = '';
+      } else if (Array.isArray(v)) {
+        // 图片地址这类数组按行拆开，丢掉会静默少列
+        flat[k] = v.join('\n');
+      } else if (typeof v === 'object') {
+        // 属性表转成「键: 值」多行，Excel 里也能看清
+        flat[k] = Object.entries(v)
+          .map(([kk, vv]) => `${kk}: ${vv}`)
+          .join('\n');
+      } else if (typeof v === 'string' && /^[=+\-@]/.test(v)) {
+        // Excel 会把 = + - @ 开头的单元格当公式执行。商品标题来自任意页面，
+        // 加个前缀让它按文本处理，避免打开表格就触发表单注入。
+        flat[k] = `'${v}`;
+      } else {
+        flat[k] = v;
+      }
     }
     return flat;
   });
