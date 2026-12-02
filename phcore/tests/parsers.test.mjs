@@ -124,7 +124,7 @@ test('toUnifiedProducts 批量映射', () => {
   );
   assert.equal(out.length, 2);
   assert.equal(out[0].product_url, '');
-  assert.equal(out[1].price, 2.5);
+  assert.equal(out[1].price_min, 2.5);
 });
 
 // ─────────────────────────────────────────────
@@ -160,25 +160,40 @@ test('搜索页映射兼容三个平台的字段差异', () => {
     { title: 'A', price: 79.67, brand: 'X', model: 'M1', unit: '个', image: 'i.jpg' },
     'zkh',
   );
-  assert.equal(zkh.price, 79.67);
-  assert.equal(zkh.model, 'M1');
-  assert.equal(zkh.image, 'i.jpg');
+  assert.equal(zkh.price_min, 79.67);
+  assert.equal(zkh.price_max, 79.67, '单值时区间两端相同');
+  assert.equal(zkh.brand, 'X');
+  assert.equal(zkh.image_url, 'i.jpg');
 
   const alibaba = mapping.toUnifiedProduct(
     { title: 'B', price: '12.5', shop_name: '店铺A', images: ['a.jpg', 'b.jpg'] },
     'alibaba',
   );
-  assert.equal(alibaba.price, 12.5);
-  assert.equal(alibaba.shop, '店铺A', 'shop_name 应映射到 shop');
-  assert.equal(alibaba.image, 'a.jpg', 'images 数组取首图');
-  assert.equal(alibaba.images.length, 2);
+  assert.equal(alibaba.price_min, 12.5);
+  assert.equal(alibaba.shop_name, '店铺A');
+  assert.equal(alibaba.image_url, 'a.jpg', 'images 数组取首图');
 
   const jd = mapping.toUnifiedProduct(
     { title: 'C', price_min: 99, price_max: 129, shop_name: '店铺B' },
     'jingdong',
   );
-  assert.equal(jd.price, 99, '只有价格区间时取 price_min');
-  assert.equal(jd.shop, '店铺B');
+  assert.equal(jd.price_min, 99);
+  assert.equal(jd.price_max, 129, '区间两端都要保留');
+  assert.equal(jd.shop_name, '店铺B');
+});
+
+test('映射结果字段与 Python UnifiedProduct 一致', () => {
+  // 对齐 src/core/schema.py：价格是区间、店铺是 shop_name、图片是 image_url
+  const expected = [
+    'platform', 'product_id', 'product_url', 'title',
+    'price_min', 'price_max', 'currency', 'shop_name', 'shop_type', 'brand',
+    'sales_text', 'review_count', 'rating',
+    'is_ad', 'is_self_operated', 'tags', 'image_url', 'raw_data',
+  ];
+  const out = mapping.toUnifiedProduct({}, 'zkh');
+  assert.deepEqual(Object.keys(out).sort(), expected.sort());
+  assert.equal(out.currency, 'CNY');
+  assert.equal(out.review_count, 0);
 });
 
 test('销量文字按中文量级换算', () => {
@@ -197,30 +212,33 @@ test('销量文字按中文量级换算', () => {
   ];
   for (const [input, want] of cases) {
     assert.equal(
-      mapping.toUnifiedProduct({ sales: input }, 'jingdong').sales_count,
+      mapping.toUnifiedProduct({ review_count: input }, 'jingdong').review_count,
       want,
       `sales=${JSON.stringify(input)}`,
     );
   }
 });
 
-test('销量取销量语义词附近的数字，不取起订量', () => {
-  // alibaba 的 sales 取的是 .desc-text 全文，可能混着起订量
+test('销量原文保留，数值另走 parseCount', () => {
+  // UnifiedProduct 的 sales_text 是字符串原文（"已售5万+"），
+  // 数值字段只有 review_count / rating，两者不能混用。
   const out = mapping.toUnifiedProduct({ sales: '3件起订, 成交 100+' }, 'alibaba');
-  assert.equal(out.sales_count, 100, '应取成交量 100，而不是起订量 3');
+  assert.equal(out.sales_text, '3件起订, 成交 100+', 'sales 原样进 sales_text');
+  assert.equal(out.review_count, 0, 'sales 不应被当成 review_count');
 });
 
-test('促销与起订文案不当作销量', () => {
+test('促销与起订文案不产出数值', () => {
   for (const text of ['满100减10', '3件起订', '满300减50, 包邮']) {
-    const out = mapping.toUnifiedProduct({ sales: text }, 'alibaba');
-    assert.equal(out.sales_count, 0, `${text} 不应产出销量`);
-    assert.equal(out.sales_text, text, '原文仍保留在 sales_text');
+    const out = mapping.toUnifiedProduct({ review_count: text }, 'alibaba');
+    assert.equal(out.review_count, 0, `${text} 不应产出数值`);
+    const kept = mapping.toUnifiedProduct({ sales: text }, 'alibaba');
+    assert.equal(kept.sales_text, text, '原文仍保留在 sales_text');
   }
 });
 
 test('未识别的字段落到 raw，信息不丢', () => {
   const out = mapping.toUnifiedProduct({ title: 'x', coupon: '满100减10' }, 'zkh');
-  assert.equal(out.raw.coupon, '满100减10');
+  assert.equal(out.raw_data.coupon, '满100减10');
 });
 
 test('映射结果包含声明的全部字段', () => {
@@ -256,4 +274,38 @@ test('震坤行页面不会被判定为 1688 搜索页', () => {
   const alibaba = dispatch.loadParser('alibaba', DOMParserCtor);
   assert.equal(alibaba.detect(zkhSample), false);
   assert.equal(alibaba.isSearchPage(zkhSample), false, '不应把震坤行卡片当 1688 搜索页');
+});
+
+// ─────────────────────────────────────────────
+// 详情页可信度检查
+// ─────────────────────────────────────────────
+
+test('isCredibleDetail 只看属性表和 SKU，不看主图', () => {
+  assert.equal(dispatch.isCredibleDetail(null), false);
+  assert.equal(dispatch.isCredibleDetail({}), false);
+  assert.equal(dispatch.isCredibleDetail({ attributes: {} }), false);
+
+  assert.equal(dispatch.isCredibleDetail({ attributes: { 品牌: 'X' } }), true);
+  assert.equal(dispatch.isCredibleDetail({ sku_variants: [{ sku_code: 'A' }] }), true);
+
+  // 搜索结果页的卡片也有商品主图，主图不能作为详情页判据
+  assert.equal(dispatch.isCredibleDetail({ main_images: ['a.jpg'] }), false);
+});
+
+test('parseDetailSafe 拒绝搜索页，不返回垃圾数据', () => {
+  // 搜索页喂给 parseDetail 会得到「页面标题当商品名、筛选器文字当型号」，
+  // 特征是没有属性表也没有主图。
+  const searchPage =
+    '<html><body><div class="goods-item-wrap-new">' +
+    '<div class="goods-name">测试</div></div></body></html>'.padEnd(120, ' ');
+
+  const r = dispatch.parseDetailSafe('zkh', searchPage, DOMParserCtor);
+  assert.equal(r.detail, null);
+  assert.match(r.reason || '', /detail page/);
+});
+
+test('parseDetailSafe 对未知平台返回原因而不是抛错', () => {
+  const r = dispatch.parseDetailSafe('nope', '<html></html>', DOMParserCtor);
+  assert.equal(r.detail, null);
+  assert.match(r.reason || '', /no parser/);
 });

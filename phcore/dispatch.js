@@ -121,6 +121,54 @@ function detectPageType(html, platform, DOMParserCtor) {
   return null;
 }
 
+/**
+ * 详情页可信度检查
+ *
+ * 三个解析器的 parseDetail 都不做页面类型自检：把搜索页喂进去会返回
+ * 「页面标题当商品名、筛选器文字当型号」这类垃圾。
+ *
+ * 这里用「解析结果是否包含只有详情页才有的结构」来判断：
+ * 属性表或主图，两者至少有一个。搜索页的卡片没有这两样。
+ *
+ * @param {object} detail parseDetail 的返回
+ * @returns {boolean}
+ */
+function isCredibleDetail(detail) {
+  if (!detail || typeof detail !== 'object') return false;
+
+  // 只用属性表和 SKU 变体判断。主图不行 —— 搜索结果页的卡片同样有商品图片，
+  // 用主图会把搜索页误判成详情页。
+  const attrCount = Object.keys(detail.attributes || {}).length;
+  const variantCount = Array.isArray(detail.sku_variants) ? detail.sku_variants.length : 0;
+
+  return attrCount > 0 || variantCount > 0;
+}
+
+/**
+ * 解析详情页，带可信度检查
+ * @param {string} platform
+ * @param {string} html
+ * @param {Function} DOMParserCtor
+ * @returns {{detail: object|null, reason: string|null}}
+ */
+function parseDetailSafe(platform, html, DOMParserCtor) {
+  const parser = loadParser(platform, DOMParserCtor);
+  if (!parser) return { detail: null, reason: `no parser for ${platform}` };
+
+  let detail;
+  try {
+    detail = parser.parseDetail(html);
+  } catch (error) {
+    return { detail: null, reason: error.message || 'parseDetail threw' };
+  }
+
+  if (!detail) return { detail: null, reason: 'parseDetail returned nothing' };
+  if (!isCredibleDetail(detail)) {
+    return { detail: null, reason: 'html does not look like a detail page' };
+  }
+  return { detail, reason: null };
+}
+
 module.exports = {
   REGISTRY,
   PLATFORM_HOSTS,
@@ -129,4 +177,6 @@ module.exports = {
   detectPlatform,
   platformFromUrl,
   detectPageType,
+  isCredibleDetail,
+  parseDetailSafe,
 };

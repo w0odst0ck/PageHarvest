@@ -23,6 +23,7 @@ const {
   detectPlatform,
   platformFromUrl,
   detectPageType,
+  parseDetailSafe,
 } = require('./dispatch');
 const { toUnifiedDetail, toUnifiedProducts } = require('./mapping');
 
@@ -126,11 +127,12 @@ async function cmdParse(args, DOMParserCtor) {
 
   try {
     if (pageType === 'detail') {
-      const detail = parser.parseDetail(html);
-      if (!detail) {
-        emit({ ok: false, error: 'parseDetail returned nothing', platform }, 3);
+      const checked = parseDetailSafe(platform, html, DOMParserCtor);
+      if (!checked.detail) {
+        emit({ ok: false, error: checked.reason || 'detail parse failed', platform }, 3);
         return;
       }
+      const detail = checked.detail;
       emit({
         ok: true,
         platform,
