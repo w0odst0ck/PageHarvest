@@ -190,6 +190,7 @@ test('销量文字按中文量级换算', () => {
     ['已售 1,234 件', 1234],
     ['销量: 300', 300],
     ['100+', 100],
+    ['100+ 条评价', 100],
     ['', 0],
     [null, 0],
     ['abc', 0],
@@ -200,6 +201,20 @@ test('销量文字按中文量级换算', () => {
       want,
       `sales=${JSON.stringify(input)}`,
     );
+  }
+});
+
+test('销量取销量语义词附近的数字，不取起订量', () => {
+  // alibaba 的 sales 取的是 .desc-text 全文，可能混着起订量
+  const out = mapping.toUnifiedProduct({ sales: '3件起订, 成交 100+' }, 'alibaba');
+  assert.equal(out.sales_count, 100, '应取成交量 100，而不是起订量 3');
+});
+
+test('促销与起订文案不当作销量', () => {
+  for (const text of ['满100减10', '3件起订', '满300减50, 包邮']) {
+    const out = mapping.toUnifiedProduct({ sales: text }, 'alibaba');
+    assert.equal(out.sales_count, 0, `${text} 不应产出销量`);
+    assert.equal(out.sales_text, text, '原文仍保留在 sales_text');
   }
 });
 
