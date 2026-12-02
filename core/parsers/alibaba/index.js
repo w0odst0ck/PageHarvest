@@ -26,11 +26,12 @@ const AlibabaParser = (() => {
   }
 
   function isSearchPage(html) {
+    // 只认 1688 自己的搜索页标记。goods-item-wrap-new 是震坤行的商品卡片
+    // class，放在这里会让震坤行页面被判成 1688 搜索页。
     return html.includes('s.1688.com/selloffer') ||
            html.includes('offer_search.htm') ||
            html.includes('class="offer-list-item-wrap"') ||
-           html.includes('class="search-offer-item"') ||
-           html.includes('goods-item-wrap-new');
+           html.includes('class="search-offer-item"');
   }
 
   function isDetailPage(html) {

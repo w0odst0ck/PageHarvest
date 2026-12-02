@@ -50,7 +50,11 @@ const UNIFIED_PRODUCT_FIELDS = [
   'model',
   'unit',
   'image',
+  'images',
   'shop',
+  'sales_count',
+  'sales_text',
+  'price_range',
   'tags',
 ];
 
@@ -136,26 +140,100 @@ function toUnifiedDetail(detail, platform, sourceUrl) {
 }
 
 /**
+ * 解析「万」这类中文量级后缀
+ *
+ * 京东风销量写作「50万+」「1.2万」，parseFloat 会得到 50 / 1.2，
+ * 直接当数字用会差几个数量级。
+ * @param {unknown} value
+ * @returns {number}
+ */
+function parseCount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : 0;
+  if (typeof value !== 'string') return 0;
+
+  // 兼容「50万+」「已售 1,234 件」「销量: 300」等写法：先摘出第一个数字
+  const text = value.replace(/[,，\s]/g, '');
+  const wan = text.match(/([\d.]+)万/);
+  if (wan) {
+    const n = parseFloat(wan[1]);
+    return Number.isFinite(n) ? Math.trunc(n * 10000) : 0;
+  }
+
+  const plain = text.match(/([\d.]+)/);
+  return plain ? Math.trunc(parseFloat(plain[1])) || 0 : 0;
+}
+
+/**
+ * 取第一个非空值。三个平台字段名不统一，这里做兼容。
+ * @param {object} src
+ * @param {string[]} keys
+ * @returns {unknown}
+ */
+function firstOf(src, keys) {
+  for (const key of keys) {
+    const v = src[key];
+    if (v == null || v === '') continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    return v;
+  }
+  return undefined;
+}
+
+/**
  * 搜索页单条 → UnifiedProduct 形状
+ *
+ * 三个平台的 parseSearch 输出字段并不一致：
+ *   zkh      price / image / model / unit / brand / tags
+ *   alibaba  price / price_range / images(数组) / shop_name / sales
+ *   jingdong price_min / price_max / image / shop_name / sales
+ * 全部在这里归一，未识别的原始字段落到 raw。
  * @param {object} item
  * @param {string} platform
  * @returns {object}
  */
 function toUnifiedProduct(item, platform) {
   const src = asObject(item);
-  return {
+
+  // 价格：zkh/alibaba 是 price，jd 是 price_min/price_max
+  let price = asNumber(src.price);
+  if (!price) price = asNumber(src.price_min);
+  if (!price) price = asNumber(src.price_max);
+
+  // 图片：alibaba 给的是数组 images
+  const images = asArray(src.images).map(asString).filter(Boolean);
+  const image = asString(src.image) || images[0] || '';
+
+  const out = {
     platform: asString(platform),
     product_id: asString(src.product_id),
     product_url: asString(src.link || src.product_url),
     title: asString(src.title),
-    price: asNumber(src.price),
+    price,
     brand: asString(src.brand),
     model: asString(src.model),
     unit: asString(src.unit),
-    image: asString(src.image),
-    shop: asString(src.shop),
+    image,
+    images,
+    shop: asString(src.shop || src.shop_name),
+    sales_count: parseCount(src.sales || src.sales_count),
+    sales_text: asString(src.sales),
+    price_range: asString(src.price_range),
     tags: asArray(src.tags).map(asString),
   };
+
+  // 保留解析器给出的其他字段，不丢信息
+  const known = new Set([
+    'product_id', 'link', 'product_url', 'title', 'price', 'price_min', 'price_max',
+    'brand', 'model', 'unit', 'image', 'images', 'shop', 'shop_name',
+    'sales', 'sales_count', 'price_range', 'tags',
+  ]);
+  const raw = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (!known.has(k)) raw[k] = v;
+  }
+  if (Object.keys(raw).length > 0) out.raw = raw;
+
+  return out;
 }
 
 /**

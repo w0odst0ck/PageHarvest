@@ -1,15 +1,79 @@
 # Python
 __pycache__/
-*.py[cod]
+*.pyc
+*.egg-info/
+
+# 数据目录（全部不提交）
+data/
+
+# 构建产物
+dist/
+build/
+*.spec
+!build.spec
+
+# Web 运行时生成
+src/web/static/detail-images/
+
+# 虚拟环境
 .venv/
 venv/
 
-# Node（core 解析器需要）
-node_modules/
-package-lock.json
+# 项目日志（不提交）
+docs/memory/
 
-# 本地数据与产物
-data/
-output/
-*.log
+# IDE
+.vscode/
+.idea/
+
+# 系统
+Thumbs.db
 .DS_Store
+
+# Sensitive config files
+*.env
+.env.*
+*.config.ini
+credentials*
+secrets*
+
+# 产品规划（内部文档）
+docs/plan/
+
+# GitHub Pages 构建产物
+site/_site/
+
+# 教程（内部文档）
+教程/
+
+# 选品输出（含商品数据）
+output/
+
+# 日志
+*.log
+
+# 子项目 — 提交时不带缓存/敏感数据
+modules/factory-monitor/data/
+modules/factory-monitor/*/__pycache__/
+modules/price-compare/cookies/
+modules/price-compare/input/
+modules/price-compare/__pycache__/
+modules/price-compare/*/__pycache__/
+*.db
+*.sqlite
+:Zone.Identifier
+
+# CLI 缓存
+src/cli/__pycache__/
+
+# 运行日志
+ph_debug.log
+
+# 本地测试工具（不提交）
+node_modules/
+/test_jd.js
+/test_jd_browser.html
+site/assets/test/
+
+# 依赖清单：package.json 需要入库（core 解析器依赖 jsdom），锁文件不入库
+/package-lock.json
