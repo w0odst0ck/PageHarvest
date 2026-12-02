@@ -136,8 +136,13 @@ function detectPageType(html, platform, DOMParserCtor) {
 function isCredibleDetail(detail) {
   if (!detail || typeof detail !== 'object') return false;
 
-  // 只用属性表和 SKU 变体判断。主图不行 —— 搜索结果页的卡片同样有商品图片，
-  // 用主图会把搜索页误判成详情页。
+  // 只认属性表和 SKU 变体。商品 ID 与价格都不行：搜索页解析出的
+  // product_id 可能来自页面别处、价格也能拿到，实测两个搜索页样本
+  // 用「ID + 价格」判据都会误判通过。
+  //
+  // 代价：极少数既无属性表也无变体的单 SKU 详情页会被拒绝。
+  // 这种情况下落回原生解析器（JS_PARSER_FALLBACK 默认开启），
+  // 不影响最终结果。
   const attrCount = Object.keys(detail.attributes || {}).length;
   const variantCount = Array.isArray(detail.sku_variants) ? detail.sku_variants.length : 0;
 

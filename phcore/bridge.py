@@ -97,6 +97,7 @@ class _NodeServer:
 
     def __init__(self) -> None:
         self._proc: subprocess.Popen[str] | None = None
+        self._stderr_tail: list[str] = []
         self._lock = threading.Lock()
 
     def _ensure_started(self) -> subprocess.Popen[str]:
@@ -113,6 +114,9 @@ class _NodeServer:
                 cwd=str(_REPO_ROOT),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
+                # stderr 必须持续读走。管道缓冲区约 64KB，Node 的警告或
+                # 未捕获异常写满后，Node 会阻塞在 stderr 写操作上，
+                # 连带 stdout 也不再有响应，Python 侧就卡死。
                 stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
@@ -121,9 +125,27 @@ class _NodeServer:
         except OSError as exc:
             raise BridgeError(f"failed to start node: {exc}") from exc
 
+        self._stderr_tail: list[str] = []
+        if proc.stderr is not None:
+            drain = threading.Thread(
+                target=self._drain_stderr, args=(proc,), daemon=True
+            )
+            drain.start()
+
         self._proc = proc
         logger.debug("node 解析服务已启动 (pid=%s)", proc.pid)
         return proc
+
+    def _drain_stderr(self, proc: subprocess.Popen[str]) -> None:
+        """持续读走 stderr，保留最后几行用于报错。"""
+        assert proc.stderr
+        for line in proc.stderr:
+            text = line.rstrip()
+            if not text:
+                continue
+            self._stderr_tail.append(text)
+            del self._stderr_tail[:-20]
+            logger.debug("node stderr: %s", text)
 
     def request(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
@@ -140,8 +162,9 @@ class _NodeServer:
 
             response = self._read_line(proc)
             if response is None:
+                tail = " | ".join(self._stderr_tail[-3:]) if self._stderr_tail else ""
                 self._reset()
-                raise BridgeError("node returned no response")
+                raise BridgeError(f"node returned no response{f': {tail}' if tail else ''}")
             return response
 
     def _read_line(self, proc: subprocess.Popen[str]) -> dict[str, Any] | None:
