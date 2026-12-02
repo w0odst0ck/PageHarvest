@@ -162,3 +162,18 @@ def test_detect_platform_returns_chinese_names(entry):
     html = (REPO_ROOT / "site/assets/test/test_detail.html").read_text(encoding="utf-8")
     platform = entry.detect_platform(html)
     assert platform in {"1688", "震坤行", "京东"}, f"未归一：{platform!r}"
+
+
+def test_detail_platform_matches_detected_platform(entry):
+    """UnifiedDetail.platform 与 detect_platform 必须一致，且都是中文名。
+
+    归一化如果只做 detect_platform 一处，detail.platform 会留着英文键，
+    下游按平台分支的逻辑照样走错，且不报错。
+    """
+    html = (REPO_ROOT / "site/assets/test/test_detail.html").read_text(encoding="utf-8")
+    platform = entry.detect_platform(html)
+    detail = entry.parse_detail(html, platform)
+
+    assert detail is not None, "样本应能解析"
+    assert detail.platform in {"1688", "震坤行", "京东"}, f"未归一：{detail.platform!r}"
+    assert detail.platform == platform, f"两处不一致：{detail.platform!r} vs {platform!r}"

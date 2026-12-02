@@ -139,4 +139,12 @@ def _to_unified_detail(data: dict) -> UnifiedDetail:
 
     known = {f.name for f in UnifiedDetail.__dataclass_fields__.values()}  # type: ignore[attr-defined]
     payload = {k: v for k, v in data.items() if k in known}
+
+    # mapping.js 会把传进去的平台键原样写进 platform 字段，那是英文的
+    # （zkh / alibaba / jingdong）。只归一 detect_platform 的返回值不够 ——
+    # 下游还会读 UnifiedDetail.platform，两处必须一致，否则按平台分支的
+    # 逻辑照样走错，而且没有任何报错。
+    if "platform" in payload:
+        payload["platform"] = native_platform(payload["platform"])
+
     return UnifiedDetail(**payload)
