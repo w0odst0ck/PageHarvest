@@ -19,7 +19,15 @@ const ROOT = join(__dirname);
 const SRC = join(ROOT, 'phcore/parsers');
 const DEST = join(ROOT, 'site/assets/js/parsers');
 
-const PLATFORMS = ['zkh', 'alibaba', 'jingdong'];
+// 平台列表从 dispatch-core 的 REGISTRY 读，不在这里硬编码。
+// 硬编码的后果：新增平台时这个脚本默默跳过它，--verify 还照样通过，
+// 而 site/ 里就是缺一个解析器。
+function platformList() {
+  const core = require(join(ROOT, 'phcore/dispatch-core.js'));
+  const list = Object.keys(core.REGISTRY);
+  if (list.length === 0) throw new Error('dispatch-core 的 REGISTRY 为空');
+  return list;
+}
 
 // 调度逻辑也要同步：网页版用它做平台识别，不能自己再写一份顺序
 const SHARED = [{ from: 'phcore/dispatch-core.js', to: 'site/assets/js/dispatch-core.js' }];
@@ -34,7 +42,7 @@ const BANNER = `/*
 function sync() {
   let changed = 0;
 
-  for (const platform of PLATFORMS) {
+  for (const platform of platformList()) {
     const from = join(SRC, platform, 'index.js');
     const to = join(DEST, `${platform}.js`);
 
@@ -78,7 +86,7 @@ function sync() {
 function verify() {
   const problems = [];
 
-  for (const platform of PLATFORMS) {
+  for (const platform of platformList()) {
     const from = join(SRC, platform, 'index.js');
     const to = join(DEST, `${platform}.js`);
 
@@ -87,6 +95,10 @@ function verify() {
       continue;
     }
 
+    if (!existsSync(from)) {
+      problems.push(`${platform}: 真源不存在 ${from}`);
+      continue;
+    }
     const expected = BANNER.replace('{platform}', platform) + readFileSync(from, 'utf8');
     if (readFileSync(to, 'utf8') !== expected) {
       problems.push(`${platform}: 与真源不一致`);
@@ -95,6 +107,7 @@ function verify() {
 
   for (const { from, to } of SHARED) {
     const dest = join(ROOT, to);
+    if (!existsSync(join(ROOT, from))) { problems.push(`${from}: 真源不存在`); continue; }
     if (!existsSync(dest)) { problems.push(`${to}: 不存在`); continue; }
     if (readFileSync(dest, 'utf8') !== readFileSync(join(ROOT, from), 'utf8')) {
       problems.push(`${to}: 与真源不一致`);
