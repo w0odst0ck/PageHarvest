@@ -151,3 +151,94 @@ test('真实震坤行搜索页：解析结果干净', { skip: !fixture || !exist
   const badUnit = items.filter((i) => (i.unit || '').startsWith('/'));
   assert.equal(badUnit.length, 0, `单位带斜杠：${badUnit.length} 条`);
 });
+// ─────────────────────────────────────────────
+// 跨平台字段归一（三个平台输出字段不一致）
+// ─────────────────────────────────────────────
+
+test('搜索页映射兼容三个平台的字段差异', () => {
+  const zkh = mapping.toUnifiedProduct(
+    { title: 'A', price: 79.67, brand: 'X', model: 'M1', unit: '个', image: 'i.jpg' },
+    'zkh',
+  );
+  assert.equal(zkh.price, 79.67);
+  assert.equal(zkh.model, 'M1');
+  assert.equal(zkh.image, 'i.jpg');
+
+  const alibaba = mapping.toUnifiedProduct(
+    { title: 'B', price: '12.5', shop_name: '店铺A', images: ['a.jpg', 'b.jpg'] },
+    'alibaba',
+  );
+  assert.equal(alibaba.price, 12.5);
+  assert.equal(alibaba.shop, '店铺A', 'shop_name 应映射到 shop');
+  assert.equal(alibaba.image, 'a.jpg', 'images 数组取首图');
+  assert.equal(alibaba.images.length, 2);
+
+  const jd = mapping.toUnifiedProduct(
+    { title: 'C', price_min: 99, price_max: 129, shop_name: '店铺B' },
+    'jingdong',
+  );
+  assert.equal(jd.price, 99, '只有价格区间时取 price_min');
+  assert.equal(jd.shop, '店铺B');
+});
+
+test('销量文字按中文量级换算', () => {
+  const cases = [
+    ['50万+', 500000],
+    ['1.2万', 12000],
+    ['1.2 万', 12000],
+    ['300', 300],
+    ['已售 1,234 件', 1234],
+    ['销量: 300', 300],
+    ['100+', 100],
+    ['', 0],
+    [null, 0],
+    ['abc', 0],
+  ];
+  for (const [input, want] of cases) {
+    assert.equal(
+      mapping.toUnifiedProduct({ sales: input }, 'jingdong').sales_count,
+      want,
+      `sales=${JSON.stringify(input)}`,
+    );
+  }
+});
+
+test('未识别的字段落到 raw，信息不丢', () => {
+  const out = mapping.toUnifiedProduct({ title: 'x', coupon: '满100减10' }, 'zkh');
+  assert.equal(out.raw.coupon, '满100减10');
+});
+
+test('映射结果包含声明的全部字段', () => {
+  const out = mapping.toUnifiedProduct({}, 'zkh');
+  for (const field of mapping.UNIFIED_PRODUCT_FIELDS) {
+    assert.ok(field in out, `缺少字段 ${field}`);
+  }
+});
+
+test('平台之间不会互相误判', () => {
+  // 用各平台的独有标记构造最小 HTML，确认不会被别的解析器认领
+  // detectPlatform 会忽略过短的 HTML（<100 字符），样本要够长
+  const pad = (s) => s.padEnd(120, ' ');
+  const samples = {
+    zkh: pad('<html><body><div class="goods-item-wrap-new"><div class="goods-name">测试商品</div></div></body></html>'),
+    alibaba: pad('<html><body><a href="https://detail.1688.com/offer/1.html">商品</a></body></html>'),
+    jingdong: pad('<html><body><a href="https://item.jd.com/1.html">商品</a></body></html>'),
+  };
+
+  for (const [platform, html] of Object.entries(samples)) {
+    const detected = dispatch.detectPlatform(html, DOMParserCtor);
+    assert.equal(detected, platform, `${platform} 样本被判成了 ${detected}`);
+  }
+});
+
+test('震坤行页面不会被判定为 1688 搜索页', () => {
+  // goods-item-wrap-new 曾是 alibaba isSearchPage 的标记，
+  // 导致震坤行页面被 alibaba 认领。只依赖注册顺序才没出错。
+  const zkhSample =
+    '<html><body><div class="goods-item-wrap-new">' +
+    '<div class="goods-name">测试商品</div></div></body></html>'.padEnd(120, ' ');
+
+  const alibaba = dispatch.loadParser('alibaba', DOMParserCtor);
+  assert.equal(alibaba.detect(zkhSample), false);
+  assert.equal(alibaba.isSearchPage(zkhSample), false, '不应把震坤行卡片当 1688 搜索页');
+});
