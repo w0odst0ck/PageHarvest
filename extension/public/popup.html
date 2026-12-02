@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PageHarvest</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1f2328; --dim:#656d76; --line:#d0d7de; --bg:#fff; --accent:#0969da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg:#e6edf3; --dim:#909dab; --line:#30363d; --bg:#0d1117; --accent:#4493f8; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    width: 760px; margin: 0; padding: 14px;
+    font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: var(--fg); background: var(--bg);
+  }
+  header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .meta { color: var(--dim); font-size: 12px; }
+  #state { padding: 10px 0; color: var(--dim); }
+  .err { color: #cf222e; }
+  @media (prefers-color-scheme: dark) { .err { color: #f85149; } }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--bg); font-weight: 600; white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wrap { max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .empty { color: var(--dim); font-style: italic; }
+  footer { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  button {
+    font: inherit; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--fg);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { opacity: .9; color: #fff; }
+  .hint { color: var(--dim); font-size: 12px; margin-left: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PageHarvest</h1>
+  <span class="meta" id="meta"></span>
+</header>
+
+<div id="state">正在读取当前页面…</div>
+<div class="wrap" id="tableWrap" hidden>
+  <table>
+    <thead id="head"></thead>
+    <tbody id="body"></tbody>
+  </table>
+</div>
+
+<footer>
+  <button class="primary" id="export" disabled>导出 Excel</button>
+  <button id="reload" disabled>重新读取</button>
+  <span class="hint" id="hint"></span>
+</footer>
+
+<script src="lib/xlsx.full.min.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

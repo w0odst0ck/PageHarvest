@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "PageHarvest",
+  "description": "在商品页面直接解析成表格，导出 Excel。数据不离开浏览器。",
+  "version": "0.1.0",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "downloads",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.zkh.com/*",
+    "https://*.1688.com/*",
+    "https://*.jd.com/*"
+  ],
+  "action": {
+    "default_title": "PageHarvest",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
+}

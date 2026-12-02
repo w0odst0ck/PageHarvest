@@ -77,3 +77,4 @@ site/assets/test/
 
 # 依赖清单：package.json 需要入库（core 解析器依赖 jsdom），锁文件不入库
 /package-lock.json
+extension/dist/
