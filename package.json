@@ -1,0 +1,15 @@
+{
+  "name": "pageharvest-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform parsers shared by the CLI, the web app and the browser extension.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test core/tests/*.test.mjs",
+    "detect": "node core/cli.js detect",
+    "parse": "node core/cli.js parse"
+  },
+  "dependencies": {
+    "jsdom": "^27.0.0"
+  }
+}
