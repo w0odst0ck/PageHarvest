@@ -148,8 +148,12 @@ const ZKHParser = (() => {
         if (modelEl) {
           p.model = text(modelEl).replace(/^制造商型号[：:]\s*/, '').trim();
         } else {
+          // 兜底：截到卡片按钮文字为止。页面把「制造商型号：xxx」和
+          // 「对比/加购/加清单」直接连排，中间没有分隔符。
           const allText = item.textContent;
-          const modelMatch = allText.match(/制造商型号[：:]\s*([^，,\s]+)/);
+          const modelMatch = allText.match(
+            /制造商型号[：:]\s*(.+?)(?=对比|加购|加清单|收藏|$)/,
+          );
           p.model = modelMatch ? modelMatch[1].trim() : '';
         }
 
