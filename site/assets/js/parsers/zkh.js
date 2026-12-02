@@ -137,22 +137,25 @@ const ZKHParser = (() => {
         const imgEl = item.querySelector('img');
         p.image = attr(imgEl, 'src') || attr(imgEl, 'data-src') || '';
 
-        // 品牌：从标题中 "/" 后的第一个词提取
-        if (p.title.includes('/')) {
-          const afterSlash = p.title.split('/', 1)[1] || '';
-          p.brand = afterSlash.trim().split(/\s+/)[0] || '';
+        // 品牌：标题以「英文名/中文名」开头时，取斜杠前的英文名作品牌。
+        // 卡片没有独立品牌字段，标题前缀是唯一来源。
+        const brandMatch = p.title.match(/^([A-Za-z][A-Za-z0-9''&.\-]*)\//);
+        p.brand = brandMatch ? brandMatch[1] : '';
+
+        // 制造商型号：卡片有专属节点 .metertitle.material-no，
+        // 用全文正则会把卡片按钮文字（对比/加购/加清单）一起带进来。
+        const modelEl = item.querySelector('.metertitle.material-no span');
+        if (modelEl) {
+          p.model = text(modelEl).replace(/^制造商型号[：:]\s*/, '').trim();
         } else {
-          p.brand = '';
+          const allText = item.textContent;
+          const modelMatch = allText.match(/制造商型号[：:]\s*([^，,\s]+)/);
+          p.model = modelMatch ? modelMatch[1].trim() : '';
         }
 
-        // 制造商型号
-        const allText = item.textContent;
-        const modelMatch = allText.match(/制造商型号[：:]*\s*([^，,\s]+)/);
-        p.model = modelMatch ? modelMatch[1].trim() : '';
-
-        // 单位
+        // 单位：页面渲染为「/个」，去掉前导斜杠
         const unitEl = item.querySelector('[class*="unit"]');
-        p.unit = text(unitEl);
+        p.unit = text(unitEl).replace(/^\/+/, '');
 
         // 获取 URL 中 product_id 匹配的 tags（从页面 JSON 数据中）
         p.tags = [];
