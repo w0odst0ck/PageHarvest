@@ -29,6 +29,31 @@ logger = logging.getLogger(__name__)
 ENV_FLAG = "USE_JS_PARSER"
 ENV_FALLBACK = "JS_PARSER_FALLBACK"
 
+# 平台名归一。
+#
+# JS 解析器用英文键（zkh / alibaba / jingdong），原生解析器用中文名
+# （震坤行 / 1688 / 京东）。下游（engine / search / cli）一律按中文名判断，
+# 如果 JS 侧直接把英文名透出去，所有按平台分支的逻辑都会静默走错分支 ——
+# 不报错，只是结果不对，最难查的那种。
+#
+# 所以这一层统一出口：内部用英文，对外一律中文。
+_JS_TO_NATIVE = {"zkh": "震坤行", "alibaba": "1688", "jingdong": "京东"}
+_NATIVE_TO_JS = {v: k for k, v in _JS_TO_NATIVE.items()}
+
+
+def native_platform(name: Optional[str]) -> Optional[str]:
+    """英文平台名 → 下游使用的中文名；未知或已是中文的，原样返回。"""
+    if not name:
+        return name
+    return _JS_TO_NATIVE.get(name, name)
+
+
+def js_platform(name: Optional[str]) -> Optional[str]:
+    """中文平台名 → JS 解析器认识的英文键。"""
+    if not name:
+        return name
+    return _NATIVE_TO_JS.get(name, name)
+
 # 桥接层按需导入：没装 Node 的环境不应在 import 阶段就炸
 _bridge = None
 _bridge_checked = False
@@ -73,7 +98,7 @@ def detect_platform(html: str) -> Optional[str]:
         try:
             platform = bridge.detect_platform(html)
             if platform:
-                return platform
+                return native_platform(platform)
         except Exception as exc:  # noqa: BLE001
             if not _fallback_allowed():
                 raise
@@ -93,7 +118,7 @@ def parse_detail(html: str, platform: Optional[str] = None) -> Optional[UnifiedD
     if js_enabled():
         bridge = _get_bridge()
         try:
-            data = bridge.parse_detail(html, platform=platform)
+            data = bridge.parse_detail(html, platform=js_platform(platform))
             if data:
                 return _to_unified_detail(data)
         except Exception as exc:  # noqa: BLE001

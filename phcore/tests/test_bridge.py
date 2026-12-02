@@ -142,3 +142,23 @@ def test_entry_respects_fallback_flag(entry):
             entry.parse_detail(html)
     finally:
         os.environ.pop("JS_PARSER_FALLBACK", None)
+
+def test_platform_name_is_normalized_to_chinese(entry):
+    """JS 用英文平台键，下游按中文名判断。出口必须归一，否则静默走错分支。"""
+    assert entry.native_platform("zkh") == "震坤行"
+    assert entry.native_platform("alibaba") == "1688"
+    assert entry.native_platform("jingdong") == "京东"
+    # 已经是中文的、或未知值，原样返回
+    assert entry.native_platform("1688") == "1688"
+    assert entry.native_platform(None) is None
+
+    assert entry.js_platform("1688") == "alibaba"
+    assert entry.js_platform("震坤行") == "zkh"
+    assert entry.js_platform("alibaba") == "alibaba"
+
+
+def test_detect_platform_returns_chinese_names(entry):
+    """detect_platform 的返回值必须能被下游按中文名判断。"""
+    html = (REPO_ROOT / "site/assets/test/test_detail.html").read_text(encoding="utf-8")
+    platform = entry.detect_platform(html)
+    assert platform in {"1688", "震坤行", "京东"}, f"未归一：{platform!r}"

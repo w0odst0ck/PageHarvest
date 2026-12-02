@@ -141,3 +141,28 @@ test('不支持的页面明确报错，而不是返回空数组', () => {
   assert.equal(last.ok, false);
   assert.ok(last.error.includes('不是支持的平台'), `错误信息应说明平台不支持，实际：${last.error}`);
 });
+test('网页版解析器与真源逐字节一致', () => {
+  // 网页版曾经长期落后于 phcore：扩展侧修了跨平台误判，网页侧没跟上。
+  // 这条测试就是为了让这种分裂立刻失败，而不是等用户发现结果不对。
+  const platforms = ['zkh', 'alibaba', 'jingdong'];
+  const banner = (p) =>
+    `/*\n * ⚠️ 自动生成，不要直接改这个文件。\n * 真源：phcore/parsers/${p}/index.js\n * 同步：node sync-site-parsers.js\n */\n`;
+
+  for (const p of platforms) {
+    const src = readFileSync(join(ROOT, 'phcore/parsers', p, 'index.js'), 'utf8');
+    const sitePath = join(ROOT, 'site/assets/js/parsers', `${p}.js`);
+    assert.ok(existsSync(sitePath), `网页版缺 ${p}.js`);
+    assert.equal(
+      readFileSync(sitePath, 'utf8'),
+      banner(p) + src,
+      `${p} 与真源不一致，跑 node sync-site-parsers.js`,
+    );
+  }
+
+  // 调度逻辑同样不能分裂
+  assert.equal(
+    readFileSync(join(ROOT, 'site/assets/js/dispatch-core.js'), 'utf8'),
+    readFileSync(join(ROOT, 'phcore/dispatch-core.js'), 'utf8'),
+    'dispatch-core 与真源不一致，跑 node sync-site-parsers.js',
+  );
+});

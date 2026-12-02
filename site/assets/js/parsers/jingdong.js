@@ -1,3 +1,8 @@
+/*
+ * ⚠️ 自动生成，不要直接改这个文件。
+ * 真源：phcore/parsers/jingdong/index.js
+ * 同步：node sync-site-parsers.js
+ */
 /**
  * 京东 (jd.com) 详情页解析器
  *
@@ -664,3 +669,14 @@ const JDParser = (() => {
   };
 
 })();
+
+/* 浏览器侧导出
+ *
+ * 这个脚本用 `const JDParser = (() => {...})()` 声明。const 是词法绑定，
+ * 不挂到 globalThis，而 Chrome 的 executeScript 每个文件独立执行，
+ * 后面的文件看不见前面文件的 const。
+ * 所以显式挂一次；Node 侧不受影响（vm 里同样会挂，dispatch 用全局名取）。
+ */
+if (typeof globalThis !== 'undefined') {
+  globalThis.JDParser = JDParser;
+}
