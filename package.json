@@ -5,9 +5,9 @@
   "description": "Platform parsers shared by the CLI, the web app and the browser extension.",
   "type": "commonjs",
   "scripts": {
-    "test": "node --test core/tests/*.test.mjs",
-    "detect": "node core/cli.js detect",
-    "parse": "node core/cli.js parse"
+    "test": "node --test phcore/tests/*.test.mjs",
+    "detect": "node phcore/cli.js detect",
+    "parse": "node phcore/cli.js parse"
   },
   "dependencies": {
     "jsdom": "^27.0.0"

@@ -1,0 +1,117 @@
+"""
+解析入口 —— 在原生解析器与 JS 解析器之间切换
+
+三个调用点（web / cli / api）都从这里拿 parse_detail，不直接 import
+core.detail_parser。这样开关只在一个地方，红线区（src/core/）不用动。
+
+行为：
+- USE_JS_PARSER=1 且桥接可用 → 走 JS 解析器（三条线共用同一份）
+- 否则 → 走原生 Python 解析器（原有行为，一个字节没变）
+- JS 侧失败时，可配置回落到原生（默认开启回落，避免整个流程中断）
+
+用法：:
+
+    from api.parser_entry import parse_detail, detect_platform
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Optional
+
+from core.detail_parser import parse_detail as _native_parse_detail
+from core.detail_parser import detect_platform as _native_detect_platform
+from core.schema import UnifiedDetail
+
+logger = logging.getLogger(__name__)
+
+ENV_FLAG = "USE_JS_PARSER"
+ENV_FALLBACK = "JS_PARSER_FALLBACK"
+
+# 桥接层按需导入：没装 Node 的环境不应在 import 阶段就炸
+_bridge = None
+_bridge_checked = False
+
+
+def _get_bridge():
+    global _bridge, _bridge_checked
+    if _bridge_checked:
+        return _bridge
+    _bridge_checked = True
+    try:
+        from phcore import bridge as _b
+
+        _bridge = _b
+    except Exception as exc:  # noqa: BLE001 - 缺 Node / 缺模块都归为不可用
+        logger.debug("JS 解析器桥接不可用: %s", exc)
+        _bridge = None
+    return _bridge
+
+
+def js_enabled() -> bool:
+    """开关是否开启且桥接真的可用。"""
+    value = os.environ.get(ENV_FLAG, "").strip().lower()
+    if value not in {"1", "true", "yes", "on"}:
+        return False
+    bridge = _get_bridge()
+    return bridge is not None and bridge.is_enabled()
+
+
+def _fallback_allowed() -> bool:
+    value = os.environ.get(ENV_FALLBACK, "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def detect_platform(html: str) -> Optional[str]:
+    """识别平台。JS 开启时优先用 JS，失败回落原生。"""
+    if not html:
+        return None
+
+    if js_enabled():
+        bridge = _get_bridge()
+        try:
+            platform = bridge.detect_platform(html)
+            if platform:
+                return platform
+        except Exception as exc:  # noqa: BLE001
+            if not _fallback_allowed():
+                raise
+            logger.warning("JS 平台检测失败，回落原生: %s", exc)
+
+    return _native_detect_platform(html)
+
+
+def parse_detail(html: str, platform: Optional[str] = None) -> Optional[UnifiedDetail]:
+    """解析详情页。
+
+    JS 开启时用 JS 解析器，失败按 JS_PARSER_FALLBACK 决定是否回落。
+    """
+    if not html:
+        return None
+
+    if js_enabled():
+        bridge = _get_bridge()
+        try:
+            data = bridge.parse_detail(html, platform=platform)
+            if data:
+                return _to_unified_detail(data)
+        except Exception as exc:  # noqa: BLE001
+            if not _fallback_allowed():
+                raise
+            logger.warning("JS 详情解析失败，回落原生: %s", exc)
+
+    return _native_parse_detail(html, platform)
+
+
+def _to_unified_detail(data: dict) -> UnifiedDetail:
+    """JS 返回的 dict → UnifiedDetail。
+
+    只取 dataclass 认识的字段，多余的丢弃（原始数据已在 raw_data 里）。
+    """
+    if not isinstance(data, dict):
+        raise TypeError(f"expected dict, got {type(data).__name__}")
+
+    known = {f.name for f in UnifiedDetail.__dataclass_fields__.values()}  # type: ignore[attr-defined]
+    payload = {k: v for k, v in data.items() if k in known}
+    return UnifiedDetail(**payload)

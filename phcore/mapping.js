@@ -40,22 +40,26 @@ const UNIFIED_DETAIL_FIELDS = [
   'raw_data',
 ];
 
+// 对齐 src/core/schema.py 的 UnifiedProduct
 const UNIFIED_PRODUCT_FIELDS = [
   'platform',
   'product_id',
   'product_url',
   'title',
-  'price',
+  'price_min',
+  'price_max',
+  'currency',
+  'shop_name',
+  'shop_type',
   'brand',
-  'model',
-  'unit',
-  'image',
-  'images',
-  'shop',
-  'sales_count',
   'sales_text',
-  'price_range',
+  'review_count',
+  'rating',
+  'is_ad',
+  'is_self_operated',
   'tags',
+  'image_url',
+  'raw_data',
 ];
 
 /** JS parseDetail 的字段名 → UnifiedDetail 字段名 */
@@ -199,11 +203,14 @@ function firstOf(src, keys) {
 /**
  * 搜索页单条 → UnifiedProduct 形状
  *
+ * 对齐 src/core/schema.py 的 UnifiedProduct（不是 UnifiedDetail）：
+ * 价格用 price_min/price_max，店铺用 shop_name，图片用 image_url。
+ *
  * 三个平台的 parseSearch 输出字段并不一致：
  *   zkh      price / image / model / unit / brand / tags
  *   alibaba  price / price_range / images(数组) / shop_name / sales
  *   jingdong price_min / price_max / image / shop_name / sales
- * 全部在这里归一，未识别的原始字段落到 raw。
+ * 全部在这里归一，未识别的原始字段落到 raw_data。
  * @param {object} item
  * @param {string} platform
  * @returns {object}
@@ -211,44 +218,58 @@ function firstOf(src, keys) {
 function toUnifiedProduct(item, platform) {
   const src = asObject(item);
 
-  // 价格：zkh/alibaba 是 price，jd 是 price_min/price_max
-  let price = asNumber(src.price);
-  if (!price) price = asNumber(src.price_min);
-  if (!price) price = asNumber(src.price_max);
+  // 价格：zkh/alibaba 只给单值 price，jd 给区间
+  let priceMin = asNumber(src.price_min);
+  let priceMax = asNumber(src.price_max);
+  const single = asNumber(src.price);
+
+  if (!priceMin && !priceMax) {
+    priceMin = single;
+    priceMax = single;
+  } else {
+    if (!priceMin) priceMin = single || priceMax;
+    if (!priceMax) priceMax = priceMin;
+  }
 
   // 图片：alibaba 给的是数组 images
   const images = asArray(src.images).map(asString).filter(Boolean);
-  const image = asString(src.image) || images[0] || '';
+  const imageUrl = asString(src.image) || images[0] || '';
+
+  const salesText = asString(src.sales || src.sales_text);
 
   const out = {
     platform: asString(platform),
     product_id: asString(src.product_id),
     product_url: asString(src.link || src.product_url),
     title: asString(src.title),
-    price,
+    price_min: priceMin,
+    price_max: priceMax,
+    currency: asString(src.currency) || 'CNY',
+    shop_name: asString(src.shop_name || src.shop),
+    shop_type: asString(src.shop_type),
     brand: asString(src.brand),
-    model: asString(src.model),
-    unit: asString(src.unit),
-    image,
-    images,
-    shop: asString(src.shop || src.shop_name),
-    sales_count: parseCount(src.sales || src.sales_count),
-    sales_text: asString(src.sales),
-    price_range: asString(src.price_range),
+    sales_text: salesText,
+    review_count: parseCount(src.review_count || src.reviews),
+    rating: asNumber(src.rating),
+    is_ad: src.is_ad === true,
+    is_self_operated: src.is_self_operated === true,
     tags: asArray(src.tags).map(asString),
+    image_url: imageUrl,
+    raw_data: {},
   };
 
   // 保留解析器给出的其他字段，不丢信息
   const known = new Set([
     'product_id', 'link', 'product_url', 'title', 'price', 'price_min', 'price_max',
-    'brand', 'model', 'unit', 'image', 'images', 'shop', 'shop_name',
-    'sales', 'sales_count', 'price_range', 'tags',
+    'currency', 'brand', 'model', 'unit', 'image', 'images', 'shop', 'shop_name',
+    'shop_type', 'sales', 'sales_text', 'review_count', 'reviews', 'rating',
+    'is_ad', 'is_self_operated', 'tags',
   ]);
-  const raw = {};
+  const raw = { ...asObject(src.raw_data) };
   for (const [k, v] of Object.entries(src)) {
     if (!known.has(k)) raw[k] = v;
   }
-  if (Object.keys(raw).length > 0) out.raw = raw;
+  out.raw_data = raw;
 
   return out;
 }
