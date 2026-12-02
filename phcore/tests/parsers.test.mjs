@@ -280,7 +280,7 @@ test('震坤行页面不会被判定为 1688 搜索页', () => {
 // 详情页可信度检查
 // ─────────────────────────────────────────────
 
-test('isCredibleDetail 只看属性表和 SKU，不看主图', () => {
+test('isCredibleDetail 只认属性表和 SKU 变体', () => {
   assert.equal(dispatch.isCredibleDetail(null), false);
   assert.equal(dispatch.isCredibleDetail({}), false);
   assert.equal(dispatch.isCredibleDetail({ attributes: {} }), false);
@@ -288,8 +288,13 @@ test('isCredibleDetail 只看属性表和 SKU，不看主图', () => {
   assert.equal(dispatch.isCredibleDetail({ attributes: { 品牌: 'X' } }), true);
   assert.equal(dispatch.isCredibleDetail({ sku_variants: [{ sku_code: 'A' }] }), true);
 
-  // 搜索结果页的卡片也有商品主图，主图不能作为详情页判据
+  // 主图、商品ID、价格都不能作判据：搜索结果页同样具备这三样，
+  // 实测用它们判断会让两个搜索页样本误判通过。
   assert.equal(dispatch.isCredibleDetail({ main_images: ['a.jpg'] }), false);
+  assert.equal(
+    dispatch.isCredibleDetail({ product_id: '12345678', price_min: 10, price_max: 20 }),
+    false,
+  );
 });
 
 test('parseDetailSafe 拒绝搜索页，不返回垃圾数据', () => {
