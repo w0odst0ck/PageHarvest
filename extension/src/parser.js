@@ -12,17 +12,13 @@
   const core = globalThis.__PHCore;
   if (!core) return { ok: false, error: '调度层未加载' };
 
-  // 解析器脚本用 `const ZKHParser = ...` 声明。const 是词法绑定，
-  // 不挂在 globalThis 上，所以 globalThis['ZKHParser'] 取不到。
-  // 间接 eval 在全局作用域求值，能看见这些绑定。
+  // 解析器是 const 词法绑定，本身不挂 globalThis；所以每个解析器脚本
+  // 末尾都显式挂了一次（见 phcore/parsers/*/index.js 结尾）。
+  // 这里直接按名取即可，不需要 eval。
   function getParser(platform) {
     const entry = core.REGISTRY[platform];
     if (!entry) return null;
-    try {
-      return (0, eval)(entry.global) || null;
-    } catch {
-      return null;
-    }
+    return globalThis[entry.global] || null;
   }
 
   const dispatch = core.createDispatch(getParser);
@@ -59,6 +55,6 @@
     }
     return { ok: true, platform, pageType, data: [detail] };
   } catch (error) {
-    return { ok: false, platform, pageType, error: error.message || '解析异常' };
+    return { ok: false, platform, pageType, error: error instanceof Error ? error.message : String(error) };
   }
 })();

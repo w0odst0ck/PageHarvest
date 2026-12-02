@@ -85,11 +85,13 @@ test('注入后三个解析器都挂在全局', () => {
   }
 });
 
-test('震坤行搜索页：识别平台、解析 60 条', () => {
-  const fixture = process.env.PAGEFIXTURE || '/tmp/html-verify/page.html';
-  if (!existsSync(fixture)) return; // 真实页面样本不一定存在
+// 真实页面样本不在仓库里（含平台内容，体积也大）。缺失时显式 skip，
+// 不能用 return —— 那会让最重要的真实数据用例假通过。
+const ZKH_FIXTURE = process.env.PAGEFIXTURE || '/tmp/html-verify/page.html';
+const hasZkhFixture = existsSync(ZKH_FIXTURE);
 
-  const r = inject(fixture, 'https://www.zkh.com/search?q=x');
+test('震坤行搜索页：识别平台、解析 60 条', { skip: hasZkhFixture ? false : '缺少真实页面样本，设 PAGEFIXTURE 指定' }, () => {
+  const r = inject(ZKH_FIXTURE, 'https://www.zkh.com/search?q=x');
   assert.equal(r.ok, true, r.error);
   assert.equal(r.platform, 'zkh');
   assert.equal(r.pageType, 'search');
