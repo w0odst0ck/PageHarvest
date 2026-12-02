@@ -69,6 +69,30 @@ for (const [title, want] of brandCases) {
   check(`${title.slice(0, 24)} → ${want || '(空)'}`, brand === want, `得到 ${brand}`);
 }
 
+// 兜底路径：卡片没有 .metertitle.material-no 节点时，
+// 全文正则要能截到按钮词并剥掉尾部单位（型号内部斜杠必须保留）。
+function cardWithoutModelNode(title, modelText) {
+  return `<div class="goods-item-wrap-new common-item-wrap">
+    <div class="goods-name clamp2" title="${title}">${title}</div>
+    <div class="metertitle">订货编码：X1</div>
+    <span>制造商型号：${modelText}</span>
+    <span class="unit">/个</span>
+    <span>对比</span><span>加购</span><span>加清单</span>
+  </div>`;
+}
+
+const fallbackCases = [
+  ['M1', 'M1/个对比加购加清单', 'M1'],
+  ['FL-C01/200w/白光', 'FL-C01/200w/白光/套对比加购加清单', 'FL-C01/200w/白光'],
+  ['60*100cm', '60*100cm/个对比加购', '60*100cm'],
+];
+console.log('\n型号兜底路径（无 material-no 节点）：');
+for (const [title, modelText, want] of fallbackCases) {
+  const got = ZKHParser.parseSearch(cardWithoutModelNode(title, modelText))[0];
+  const model = got ? got.model : '(解析失败)';
+  check(`型号保留内部斜杠、剥掉尾部单位 → ${want}`, model === want, `得到 ${model}`);
+}
+
 const pagePath = process.argv[2];
 if (!pagePath) {
   console.log('\n未提供页面 HTML，跳过真实页面测试。');
