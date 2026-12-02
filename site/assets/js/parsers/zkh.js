@@ -148,13 +148,19 @@ const ZKHParser = (() => {
         if (modelEl) {
           p.model = text(modelEl).replace(/^制造商型号[：:]\s*/, '').trim();
         } else {
-          // 兜底：截到卡片按钮文字为止。页面把「制造商型号：xxx」和
-          // 「对比/加购/加清单」直接连排，中间没有分隔符。
+          // 兜底：item.textContent 是整卡文本拼接，型号后面紧跟单位再跟按钮，
+          // 中间都没有分隔符。截到按钮词之后，还要剥掉尾部的计量单位，
+          // 但型号自身可能含斜杠（FL-C01/200w/白光），只能按已知单位词剥。
           const allText = item.textContent;
           const modelMatch = allText.match(
             /制造商型号[：:]\s*(.+?)(?=对比|加购|加清单|收藏|$)/,
           );
-          p.model = modelMatch ? modelMatch[1].trim() : '';
+          p.model = modelMatch
+            ? modelMatch[1]
+                .trim()
+                .replace(/\/(个|套|只|支|台|组|件|箱|包|桶|卷|米|千克|公斤|盒)$/, '')
+                .trim()
+            : '';
         }
 
         // 单位：页面渲染为「/个」，去掉前导斜杠
