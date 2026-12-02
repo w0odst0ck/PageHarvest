@@ -12,6 +12,7 @@
 
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'fs';
+import { runInNewContext } from 'vm';
 
 let passed = 0;
 let failed = 0;
@@ -28,9 +29,13 @@ function check(name, cond, detail = '') {
 
 function loadParser(parserPath) {
   const dom = new JSDOM('');
-  globalThis.DOMParser = dom.window.DOMParser;
   const src = readFileSync(parserPath, 'utf8');
-  return new Function(src + '; return ZKHParser;')();
+  // zkh.js 是浏览器经典脚本（IIFE 挂到顶层 const），在独立 context 里求值，
+  // 只注入它需要的 DOMParser。
+  const context = { DOMParser: dom.window.DOMParser };
+  runInNewContext(src, context);
+  // 脚本用 const 声明，不会挂到 context 对象上；再求值一次拿引用。
+  return runInNewContext('ZKHParser', context);
 }
 
 const parserPath = new URL('../site/assets/js/parsers/zkh.js', import.meta.url).pathname;
@@ -41,18 +46,27 @@ check('detect 对空串返回 false', ZKHParser.detect('') === false);
 check('有 parseSearch', typeof ZKHParser.parseSearch === 'function');
 check('有 toSearchRows', typeof ZKHParser.toSearchRows === 'function');
 
-// 品牌提取规则单独验证：卡片无独立品牌字段，靠标题前缀
+// 品牌提取走真实解析器：构造最小卡片 DOM，避免和生产正则各写一份。
+// 卡片本身没有品牌字段，解析器只从标题前缀取，所以最小 DOM 足够。
+function cardHtml(title) {
+  return `<div class="goods-item-wrap-new common-item-wrap">
+    <div class="goods-name clamp2" title="${title}">${title}</div>
+    <div class="clearfix metertitle material-no"><span>制造商型号：M1</span></div>
+    <div class="unit">/个</div>
+  </div>`;
+}
+
 const brandCases = [
   ['LONGDAI/龙代 室外马路灯', 'LONGDAI'],
   ['FSL/佛山照明 LED投光灯', 'FSL'],
   ['ZKH/震坤行 太阳能灯箱', 'ZKH'],
   ['无品牌前缀的商品标题', ''],
 ];
-console.log('\n品牌提取规则（模拟标题前缀）：');
+console.log('\n品牌提取（经真实 parseSearch）：');
 for (const [title, want] of brandCases) {
-  const m = title.match(/^([A-Za-z][A-Za-z0-9''&.\-]*)\//);
-  const got = m ? m[1] : '';
-  check(`${title.slice(0, 24)} → ${want || '(空)'}`, got === want, `得到 ${got}`);
+  const got = ZKHParser.parseSearch(cardHtml(title))[0];
+  const brand = got ? got.brand : '(解析失败)';
+  check(`${title.slice(0, 24)} → ${want || '(空)'}`, brand === want, `得到 ${brand}`);
 }
 
 const pagePath = process.argv[2];
@@ -93,7 +107,7 @@ if (!pagePath) {
 
   const rows = ZKHParser.toSearchRows(results);
   check('转表格行数量一致', rows.length === results.length);
-  check('表格含品牌列', '品牌' in rows[0]);
+  check('表格含品牌列', rows.length > 0 && '品牌' in rows[0]);
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
