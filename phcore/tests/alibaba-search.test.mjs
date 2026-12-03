@@ -121,3 +121,34 @@ test('标题为空的卡片不会塞进结果', () => {
   assert.equal(items.length, 1, '结构异常的卡片应跳过');
   assert.equal(items[0].title, '正常商品');
 });
+test('新版卡片全解析不出时，回退旧版选择器', () => {
+  // 过渡期页面：有新的 grid 标记，但卡片全是坏的/广告，
+  // 同时页面还留着旧版结构。不能因为「有 grid 标记」就直接返回空。
+  const mixed = `
+    <html><body>
+      <div data-offer-grid-cell="true" data-complete-offer-id="111"><span>坏卡片</span></div>
+      <div class="offer-list-item-wrap">
+        <div class="offer-title-row"><a href="https://detail.1688.com/offer/999.html">旧版商品</a></div>
+        <div class="offer-price-row">¥ 12.50</div>
+      </div>
+    </body></html>`;
+
+  const parser = dispatch.loadParser('alibaba', DOMParserCtor);
+  const items = parser.parseSearch(mixed);
+
+  assert.equal(items.length, 1, '应回退到旧版结构');
+  assert.equal(items[0].title, '旧版商品');
+});
+
+test('非数字商品 ID 不拼详情链接', () => {
+  // 广告位的 expose-id 可能是 "mx6stwpx-p64o44mmg"，拼成 URL 就是死链
+  const card = `
+    <div data-offer-grid-cell="true" data-complete-offer-id="mx6stwpx-p64o44mmg">
+      <div class="titleText--a1b2c3"><div>某商品</div></div>
+    </div>`;
+  const parser = dispatch.loadParser('alibaba', DOMParserCtor);
+  const items = parser.parseSearch(`<html><body>${card}</body></html>`);
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0].link, '', '非数字 ID 不应生成链接');
+});
