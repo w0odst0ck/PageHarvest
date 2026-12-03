@@ -314,3 +314,20 @@ test('parseDetailSafe 对未知平台返回原因而不是抛错', () => {
   assert.equal(r.detail, null);
   assert.match(r.reason || '', /no parser/);
 });
+
+test('1688 详情页 SKU 价格能取到', () => {
+  // 踩过的坑：先收只有名字的规格按钮（price 设 0），
+  // 后面带价格的同名规格会被去重挡掉，最终所有价格都是 0。
+  // 修复后带价格的优先，颜色这类没单价的补在后面。
+  const parser = dispatch.loadParser('alibaba', new JSDOM('').window.DOMParser);
+  const fixture = 'apps/web/assets/test/test_detail.html';
+  const html = readFileSync(fixture, 'utf8');
+  const detail = parser.parseDetail(html);
+
+  const priced = (detail.sku_variants || []).filter((v) => v.price > 0);
+  assert.ok(priced.length >= 3, `应有至少 3 个带价格的 SKU，实际 ${priced.length}`);
+
+  const prices = priced.map((v) => v.price);
+  assert.ok(prices.includes(21.5), `应包含 21.5，实际 ${prices.join(',')}`);
+  assert.ok(prices.includes(35.8), `应包含 35.8，实际 ${prices.join(',')}`);
+});

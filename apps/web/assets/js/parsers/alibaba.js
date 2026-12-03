@@ -417,32 +417,51 @@ const AlibabaParser = (() => {
   function extractSkuVariants(doc, html) {
     const variants = [];
 
-    // 策略1: sku-filter-button
-    const skuButtons = doc.querySelectorAll('.sku-filter-button span.label-name');
-    skuButtons.forEach(el => {
-      const t = text(el);
-      if (t) variants.push({ spec: t, price: 0, spec_type: '规格' });
-    });
+    // 用 DOM 而不是正则：价格被拆成多个 <span class="currency">21</span>
+    // <span class="currency">.50</span>，跨节点的正则很容易匹配空。
+    // 先收带价格的（.sku-item），再补只有名字的（.sku-filter-button）。
+    for (const item of doc.querySelectorAll('.sku-item')) {
+      const labelEl = item.querySelector('.item-label');
+      if (!labelEl) continue;
 
-    // 策略2: item-label + item-price 组合
-    const itemLabelRe = /<span[^>]*class="item-label"[^>]*title="([^"]*)"[^>]*>.*?<\/span>\s*<span[^>]*class="item-price[^"]*"[^>]*>(.*?)<\/span>/g;
-    let m;
-    while ((m = itemLabelRe.exec(html)) !== null) {
-      const label = m[1].trim();
-      const priceHtml = m[2];
-      const prices = priceHtml.match(/<span class="currency">([\d.]+)<\/span>/g);
-      let price = 0;
-      if (prices) {
-        const joined = prices.map(p => p.replace(/<[^>]+>/g, '')).join('');
-        price = parseFloat(joined) || 0;
+      const label = attr(labelEl, 'title') || text(labelEl);
+      if (!label) continue;
+
+      const currencies = item.querySelectorAll('.item-price .currency');
+      let priceText = '';
+      currencies.forEach((c) => { priceText += text(c); });
+      const price = parseFloat(priceText.replace(/,/g, '')) || 0;
+
+      if (!variants.some((v) => v.spec === label)) {
+        variants.push({ spec: label, price, spec_type: price ? '价格' : '规格' });
       }
-      if (label && !variants.some(v => v.spec === label)) {
-        variants.push({ spec: label, price, spec_type: '价格' });
+    }
+
+    // 补充只有名字、没有价格的规格（颜色这类通常不单独标价）
+    for (const el of doc.querySelectorAll('.sku-filter-button span.label-name')) {
+      const t = text(el);
+      if (t && !variants.some((v) => v.spec === t)) {
+        variants.push({ spec: t, price: 0, spec_type: '规格' });
+      }
+    }
+
+    // 兜底：老结构用 item-label + item-price 的兄弟关系
+    if (variants.length === 0) {
+      for (const labelEl of doc.querySelectorAll('[class*="item-label"]')) {
+        const label = attr(labelEl, 'title') || text(labelEl);
+        if (!label) continue;
+        const priceEl = labelEl.parentElement?.querySelector('[class*="item-price"]');
+        if (!priceEl) continue;
+        const price = parseFloat(text(priceEl).replace(/[^\d.]/g, '')) || 0;
+        if (!variants.some((v) => v.spec === label)) {
+          variants.push({ spec: label, price, spec_type: price ? '价格' : '规格' });
+        }
       }
     }
 
     return variants;
   }
+
 
   function reconstructCdnUrl(src) {
     if (!src) return '';

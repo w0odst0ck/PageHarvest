@@ -48,6 +48,12 @@ const JDParser = (() => {
     if (html.includes('sku-name') && (html.includes('p-price') || html.includes('summary-price'))) return true;
     if (html.includes('parameter2 p-parameter-list') && html.includes('itemInfo-wrap')) return true;
 
+    // 新版京东详情页是 React 渲染，上面这些老 class 名很多不再出现。
+    // 用更通用的判据：360buyimg 的图 + 京东特有的价格/店铺痕迹。
+    const hasJdImage = html.includes('360buyimg.com');
+    const hasJdMark = html.includes('京东') || html.includes('jd.com') || html.includes('jddj');
+    if (hasJdImage && hasJdMark) return true;
+
     return false;
   }
 
@@ -389,6 +395,18 @@ const JDParser = (() => {
     // .sku-name（用预解析的 dom）
     const skuName = doc && doc.querySelector('.sku-name');
     if (skuName) return skuName.textContent.trim();
+
+    // 新版详情页把商品名放在 h1 里，class 名带哈希没法靠名字匹配。
+    // 必须在 <title> 之前判断 —— <title> 是「商品名 - 京东」，
+    // 有时还会是泛化文案，拿它当商品名就错了。
+    if (doc) {
+      const h1 = doc.querySelector('h1');
+      if (h1) {
+        const t = h1.textContent.trim();
+        if (t.length >= 4) return t;
+      }
+    }
+
     // <title> 标签
     m = html.match(/<title>([^<]+)<\/title>/);
     if (m) {
@@ -652,6 +670,14 @@ const JDParser = (() => {
         html.includes('itemInfo-wrap')) {
       return 'detail';
     }
+
+    // 新版详情页走 React，老的 class 名大多不在了。
+    // 详情页必有商品大图和价格区，搜索页没有 h1 商品标题。
+    const hasBigImage = html.includes('360buyimg.com');
+    const hasPrice = html.includes('price');
+    const hasH1 = /<h1[^>]*>/i.test(html);
+    if (hasBigImage && hasPrice && hasH1) return 'detail';
+
     return 'unknown';
   }
 

@@ -17,11 +17,21 @@ const ZKHParser = (() => {
   // ── 平台检测 ──
 
   function detect(html) {
-    return html.includes('zkh.com') ||
-           html.includes('private.zkh.com') ||
-           html.includes('震坤行') ||
-           html.includes('goods-item-wrap-new') ||
-           (html.includes('sku-number') && html.includes('sku-price-wrap-new'));
+    // 域名类特征：离线保存的 HTML 会带 'saved from url='，扩展读的实时
+    // DOM 没有，所以不能只靠它们。
+    if (html.includes('zkh.com') ||
+        html.includes('private.zkh.com') ||
+        html.includes('震坤行') ||
+        html.includes('goods-item-wrap-new')) {
+      return true;
+    }
+
+    // 结构类特征：实时页面里也存在的元素。
+    // 震坤行详情页有价格区和参数表，搜索页没有。
+    const priceArea = html.includes('sku-price-wrap') || html.includes('sku-price');
+    const paramArea = html.includes('params-wrap') || html.includes('params-item');
+    const skuNumber = html.includes('sku-number');
+    return (priceArea && paramArea) || (priceArea && skuNumber);
   }
 
   function isSearchPage(html) {

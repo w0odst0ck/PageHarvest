@@ -51,6 +51,51 @@ function setState(text, isError) {
   el.state.hidden = false;
 }
 
+/** 详情页摘要卡片 */
+function renderDetail(detail, platform) {
+  const mainImgs = detail.main_images || [];
+  const detailImgs = detail.detail_images || [];
+  const skus = detail.sku_matrix || [];
+  const attrs = detail.attributes || {};
+
+  const priced = skus.filter((v) => v.price > 0);
+  const priceRange = priced.length
+    ? `¥${Math.min(...priced.map((v) => v.price))} ~ ¥${Math.max(...priced.map((v) => v.price))}`
+    : detail.price_min
+      ? `¥${detail.price_min}${detail.price_max && detail.price_max !== detail.price_min ? ` ~ ¥${detail.price_max}` : ''}`
+      : '—';
+
+  const rows = [
+    ['标题', detail.title || '—', true],
+    ['品牌', detail.brand || '—'],
+    ['型号', detail.spec || '—'],
+    ['货号', detail.product_code || '—'],
+    ['价格', priceRange],
+    ['SKU', skus.length ? `${skus.length} 个规格，${priced.length} 个有价格` : '无'],
+    ['属性', `${Object.keys(attrs).length} 项`],
+    ['图片', `主图 ${mainImgs.length} 张 · 详情图 ${detailImgs.length} 张`],
+  ];
+
+  el.head.innerHTML = '';
+  el.body.innerHTML = '';
+
+  for (const [label, value, wide] of rows) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('td');
+    th.textContent = label;
+    th.style.color = 'var(--dim)';
+    th.style.whiteSpace = 'nowrap';
+    th.style.width = '72px';
+    const td = document.createElement('td');
+    td.textContent = value;
+    if (value === '—') td.classList.add('empty');
+    if (wide) td.style.wordBreak = 'break-all';
+    tr.appendChild(th);
+    tr.appendChild(td);
+    el.body.appendChild(tr);
+  }
+}
+
 function render(result) {
   if (!result?.ok) {
     setState(result?.error || '解析失败', true);
@@ -62,14 +107,25 @@ function render(result) {
   }
 
   const { platform, pageType, data } = result;
-  const columns = pageType === 'search' ? SEARCH_COLUMNS : DETAIL_COLUMNS;
 
-  // 详情页补一个属性数，方便判断这份数据解析得全不全
-  const rows = data.map((item) =>
-    pageType === 'detail'
-      ? { ...item, _attrCount: Object.keys(item.attributes || {}).length }
-      : item,
-  );
+  // 详情页：显示摘要，不铺完整表格。
+  // SKU 可能几十上百行，图片几十张，全铺出来面板就没法看了。
+  if (pageType === 'detail') {
+    renderDetail(data[0], platform);
+    current = { platform, pageType, rows: data };
+    el.meta.textContent = `${PLATFORM_CN[platform] || platform} · 详情页`;
+    el.state.hidden = true;
+    el.wrap.hidden = false;
+    el.export.disabled = false;
+    el.reload.disabled = false;
+    el.export.textContent = '下载图包 + Excel';
+    el.hint.textContent = '数据未离开浏览器';
+    return;
+  }
+
+  el.export.textContent = '导出 Excel';
+  const columns = SEARCH_COLUMNS;
+  const rows = data;
 
   el.head.innerHTML = '';
   el.body.innerHTML = '';
@@ -130,42 +186,32 @@ async function run() {
 }
 
 /** 导出：重建全部列（面板只展示 6 列，Excel 要完整数据） */
-function exportXlsx() {
+async function exportXlsx() {
   if (!current) return;
 
   const { platform, pageType, rows } = current;
-  const sheetRows = rows.map((row) => {
-    const flat = {};
-    for (const [k, v] of Object.entries(row)) {
-      if (v === undefined || v === null) {
-        flat[k] = '';
-      } else if (Array.isArray(v)) {
-        // 图片地址这类数组按行拆开，丢掉会静默少列
-        flat[k] = v.join('\n');
-      } else if (typeof v === 'object') {
-        // 属性表转成「键: 值」多行，Excel 里也能看清
-        flat[k] = Object.entries(v)
-          .map(([kk, vv]) => `${kk}: ${vv}`)
-          .join('\n');
-      } else if (typeof v === 'string' && /^[=+\-@]/.test(v)) {
-        // Excel 会把 = + - @ 开头的单元格当公式执行。商品标题来自任意页面，
-        // 加个前缀让它按文本处理，避免打开表格就触发表单注入。
-        flat[k] = `'${v}`;
+
+  el.export.disabled = true;
+  const originalText = el.export.textContent;
+
+  try {
+    if (pageType === 'search') {
+      window.PHExport.exportSearch(rows, platform);
+    } else {
+      el.export.textContent = '打包中…';
+      const result = await window.PHExport.exportDetail(rows[0], platform);
+      if (result.failed > 0) {
+        el.hint.textContent = `已导出 ${result.images} 张图，${result.failed} 张失败`;
       } else {
-        flat[k] = v;
+        el.hint.textContent = `已导出 ${result.images} 张图 + Excel`;
       }
     }
-    return flat;
-  });
-
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
-  const wb = XLSX.utils.book_new();
-  const name = pageType === 'search' ? '搜索结果' : '详情';
-  XLSX.utils.book_append_sheet(wb, ws, name);
-
-  const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
-  const filename = `pageharvest-${platform}-${pageType}-${ts}.xlsx`;
-  XLSX.writeFile(wb, filename);
+  } catch (error) {
+    el.hint.textContent = `导出失败：${error.message || error}`;
+  } finally {
+    el.export.disabled = false;
+    el.export.textContent = originalText;
+  }
 }
 
 el.export.addEventListener('click', exportXlsx);
