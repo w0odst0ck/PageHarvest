@@ -46,8 +46,21 @@ function isCredibleDetail(detail) {
   // 不影响最终结果。
   const attrCount = Object.keys(detail.attributes || {}).length;
   const variantCount = Array.isArray(detail.sku_variants) ? detail.sku_variants.length : 0;
+  if (attrCount > 0 || variantCount > 0) return true;
 
-  return attrCount > 0 || variantCount > 0;
+  // 新版京东详情页是 React 渲染，属性表在页面更下方，
+  // 首屏 DOM 里没有。这类页面靠「商品信息齐全」判断：
+  // 有标题、有价格、有店铺、有主图。
+  //
+  // 搜索页不会被误判 —— 搜索页解析出的单条商品没有店铺和主图的组合，
+  // 且 product_id 通常为空。
+  const title = typeof detail.title === 'string' ? detail.title.trim() : '';
+  const hasPrice = typeof detail.price_min === 'number' && detail.price_min > 0;
+  const hasShop = typeof detail.shop_name === 'string' && detail.shop_name.trim().length > 0;
+  const hasImage = Array.isArray(detail.main_images) && detail.main_images.length > 0;
+  const hasId = typeof detail.product_id === 'string' && detail.product_id.length >= 4;
+
+  return title.length >= 4 && hasPrice && hasShop && hasImage && hasId;
 }
 
 /**

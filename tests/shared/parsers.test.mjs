@@ -371,3 +371,25 @@ test('京东新版页面：主价不能取成推荐位的价', () => {
   assert.equal(det.price_min, 1008.57, '应取主价而非推荐价');
   assert.equal(det.title, '小米 REDMI Note 17 8+256');
 });
+
+test('京东详情页：属性表为空时也要能过可信度检查', () => {
+  // 新版详情页是 React 渲染，属性表在首屏 DOM 之外，
+  // parseDetail 拿到的 attributes 是空的。旧的判据（属性或 SKU 非空）
+  // 会把这些页面整个丢弃，用户看到的是「读取不了」。
+  const detail = {
+    product_id: '100291234581',
+    title: '小米 REDMI Note 17 6+128',
+    brand: '小米',
+    price_min: 1008.57,
+    price_max: 1008.57,
+    shop_name: '小米京东自营旗舰店',
+    main_images: ['https://img13.360buyimg.com/a.jpg'],
+    attributes: {},
+    sku_variants: [],
+  };
+  assert.equal(dispatch.isCredibleDetail(detail), true, '信息齐全应判为可信');
+
+  // 搜索页解析出的单条商品没有店铺，不能因为「有标题有价格」就放行
+  const searchItem = { product_id: '', title: '某个商品标题', price_min: 12, main_images: ['a.jpg'] };
+  assert.equal(dispatch.isCredibleDetail(searchItem), false, '缺店铺不应通过');
+});
