@@ -177,3 +177,32 @@ def test_detail_platform_matches_detected_platform(entry):
     assert detail is not None, "样本应能解析"
     assert detail.platform in {"1688", "震坤行", "京东"}, f"未归一：{detail.platform!r}"
     assert detail.platform == platform, f"两处不一致：{detail.platform!r} vs {platform!r}"
+
+
+def test_call_sites_go_through_entry_layer():
+    """三个调用点必须经入口层，不能直接 import 原生解析器。
+
+    这个坑踩过一次：入口层写好了、测试全绿，但三个调用点仍然
+    直接 from core.detail_parser import，开关根本不起作用。
+    桥接测试覆盖不到这种情况，只能靠扫描源码守。
+    """
+    call_sites = [
+        REPO_ROOT / "src/cli/offline.py",
+        REPO_ROOT / "src/web/app.py",
+        REPO_ROOT / "src/api/engine.py",
+    ]
+
+    for path in call_sites:
+        source = path.read_text(encoding="utf-8")
+        assert "from api.parser_entry import" in source, (
+            f"{path.name} 没有经入口层拿解析器，"
+            "直接 import core.detail_parser 会绕过 USE_JS_PARSER 开关"
+        )
+        # 允许出现 core.detail_parser 的地方：注释里提到、或 parser_entry 内部
+        for line in source.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            assert "from core.detail_parser import" not in stripped, (
+                f"{path.name} 仍有直接导入：{stripped}"
+            )
