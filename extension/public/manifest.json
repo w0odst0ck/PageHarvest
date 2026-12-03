@@ -6,8 +6,7 @@
   "permissions": [
     "activeTab",
     "scripting",
-    "downloads",
-    "tabs"
+    "downloads"
   ],
   "host_permissions": [
     "https://www.zkh.com/*",
