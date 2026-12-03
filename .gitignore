@@ -90,3 +90,13 @@ _scratch/
 # 编辑器
 .idea/
 .vscode/
+
+# 作者自用，不进仓库
+/modules/
+/lib/
+/config/
+/scripts/userscripts/
+/legacy/
+/.guard.md
+/reasonix.toml
+/src/web/static/img/
