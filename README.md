@@ -1,157 +1,159 @@
-# PageHarvest — 选品分析工具
+# PageHarvest
 
-> 上传平台搜索页/详情页 ZIP → 自动识别 → 输出结构化报告
+> 把 1688 / 震坤行 / 京东的商品页变成 Excel。
 >
-> 三平台（1688 / 震坤行 / 京东）支持。
-> 离线分析 = 产品，在线采集 = 开源。
+> 数据全程在你的机器上处理，不上传任何服务器。
 
 ---
 
-## 快速开始
+## 怎么用
 
-### 在线使用（免费，无需安装，数据本地化）
+三种方式，按方便程度选。
 
-👉 **[pageharvest.github.io/app.html](https://w0odst0ck.github.io/PageHarvest/app.html)**
+### 一、浏览器扩展（推荐）
 
-拖拽上传 ZIP，浏览器自动解析商品数据，直接下载报告。
-**数据全程在你的浏览器中处理，不会上传到任何服务器。**
-不需要注册账号，不需要安装任何软件。
+在商品页或搜索页点一下图标，直接看结果、导出 Excel。
 
-### 下载 exe
-
-从 [Releases](https://github.com/w0odst0ck/PageHarvest/releases) 下载 `PageHarvest.exe`
-
-双击运行，浏览器打开 `http://localhost:8080`
-
-### CLI 运行
+安装（需要自己构建，约 1 分钟）：
 
 ```bash
-# 离线解析 ZIP
-python -m cli.offline input.zip --out ./results/
-
-# 在线采集（自部署）
-python -m cli.online --keyword 螺丝刀 --pages 3
+git clone https://github.com/w0odst0ck/PageHarvest.git
+cd PageHarvest
+npm install
+npm run build:ext
 ```
 
-<img src="web/static/img/1.jpeg" width="700" alt="首页">
+然后打开 `chrome://extensions` → 开启「开发者模式」→
+「加载已解压的扩展程序」→ 选 `apps/extension/dist`。
 
-### 使用流程
+支持 `s.1688.com`、`www.zkh.com`、`item.jd.com` 等商品页面。
 
-#### 搜索页选品
+### 二、网页版（免安装）
 
-1. 浏览器安装 [油猴脚本](#-油猴脚本)，在搜索页采集 HTML 数据
-2. 把下载的 HTML（或采购助手 XLSX）打包成 ZIP
-3. 上传到 PageHarvest → 自动输出选品推荐清单（CSV / TXT / Excel）
+👉 **[w0odst0ck.github.io/PageHarvest](https://w0odst0ck.github.io/PageHarvest/)**
 
-<img src="web/static/img/2.jpeg" width="700" alt="搜索页选品">
+把页面保存成 HTML、打包成 ZIP，拖进去解析。
 
-#### 详情页解析
+**适合**：不想装扩展，或者要批量处理已经存下来的页面。
 
-1. 浏览器打开商品详情页 → 使用 [SingleFile](https://github.com/gildas-lormeau/SingleFile) 保存完整页面（推荐，可保留图片 CDN 原始链接），或 Ctrl+S 保存
-2. 多个页面打包成 ZIP
-3. 上传到 PageHarvest → 自动解析品牌/价格/SKU/属性/主图
+### 三、桌面版
 
-> 1688 详情解析集成自 [jiyun/1688](https://github.com/jiyun/1688) 开源库（`data-sf-original-src` 提取图片 CDN 直链）。
-
-<img src="web/static/img/3.jpeg" width="700" alt="详情页解析">
+从 [Releases](https://github.com/w0odst0ck/PageHarvest/releases) 下载 `PageHarvest.exe`，双击运行，浏览器打开 `http://localhost:8080`。
 
 ---
 
-## 油猴脚本
+## 支持什么
 
-数据采集的第一步依赖浏览器脚本，已发布到 Greasy Fork：
+| 平台 | 搜索页 | 详情页 |
+|---|:---:|:---:|
+| 1688 | ✅ | ✅ |
+| 震坤行 | ✅ | ✅ |
+| 京东 | — | ✅ |
 
-| 脚本 | 安装 | 用途 |
-|------|------|------|
-| **1688 自动翻页+保存 v1.4** | [安装](https://greasyfork.org/zh-CN/scripts/586397) | 1688 搜索页自动翻页、保存 HTML |
-| **震坤行 HTML 下载器 v9.2** | [安装](https://greasyfork.org/zh-CN/scripts/586396) | 震坤行搜索页自动翻页、保存 HTML（SPA 适配 + 手动救援） |
+**搜索页**输出：标题、价格、品牌、型号、店铺、销量、图片
+**详情页**输出：标题、品牌、型号、货号、价格区间、属性表、SKU、主图
 
-> **京东用户**：由于反爬机制极严，无法通过油猴自动采集。请使用浏览器手动搜索 → 逐页 Ctrl+S 保存 → 打包上传。详情页解析仍支持。
-
-**1688 用户推荐**：安装 [1688采购助手](https://www.1688.com/) 浏览器插件 → 搜索页自动提取数据 → 导出 XLSX → 上传 PageHarvest（数据比 HTML 更完整）。
-
----
-
-## 输出格式
-
-| 格式 | 内容 |
-|------|------|
-| **CSV** | 结构化数据，Excel/WPS 可直接打开 |
-| **TXT** | 可读报告摘要 |
-| **Excel** | 完整解析数据（详情页模式下所有字段展开） |
-| **JSON** | 含原始解析数据的完整导出 |
+导出格式：Excel / CSV / JSON
 
 ---
 
-## 平台支持
+## 拿到什么数据
 
-| 平台 | 搜索页选品 | 详情页解析 | 数据获取方式 |
-|------|-----------|-----------|------------|
-| **1688** | ✅ | ✅ | 油猴脚本 / 采购助手 XLSX |
-| **震坤行** | ✅ | ✅ | 油猴脚本 |
-| **京东** | ❌ | ✅ | 手动保存 HTML |
+**搜索页**（一页 60 条左右）：
+
+| 字段 | 说明 |
+|---|---|
+| 标题 | 商品全名 |
+| 价格 | 数字，便于排序 |
+| 品牌 | 从标题或属性里提取 |
+| 型号 | 规格型号 |
+| 店铺 | 供应商名称 |
+| 销量 | 原始文案（如「回头率47%」） |
+
+**详情页**：
+
+| 字段 | 说明 |
+|---|---|
+| 标题 / 品牌 / 型号 / 货号 | 基础信息 |
+| 价格区间 | 最低价 ~ 最高价 |
+| 属性表 | 完整规格参数 |
+| SKU | 规格与对应价格 |
+| 主图 | 原图地址 |
+
+---
+
+## 什么时候会失败
+
+| 现象 | 原因 | 怎么办 |
+|---|---|---|
+| 显示「不是支持的平台」 | 当前页面不在支持列表 | 换商品页或搜索页 |
+| 解析出 0 条 | 平台改版，页面结构变了 | 提 issue |
+| 部分字段为空 | 该商品本身没这个信息 | 正常情况 |
+| 扩展图标点了没反应 | 页面还没加载完 | 等页面加载完再点 |
+| 网页版白屏 | CDN 被墙 | 用扩展，或本地起服务 |
+
+---
+
+## 权限与隐私
+
+扩展只申请三个权限：
+
+| 权限 | 用途 |
+|---|---|
+| `activeTab` | 读取你当前所在的页面 |
+| `scripting` | 在页面里执行解析脚本 |
+| `downloads` | 保存导出的 Excel |
+
+**不联网。** 不申请任何远程地址的访问权限，解析全在你本地完成。
+没有账号，不上传数据，不收集统计。
+
+网页版同理：文件在你的浏览器里处理，刷新即清空。
+
+---
+
+## 已知限制
+
+- **1688 搜索页只解析首屏**。滚动加载的后续内容不在结果里。
+- **京东搜索页不支持**，只支持详情页。
+- **平台改版会导致解析失效**。这是所有同类工具的常态维护成本，失效时表现为「解析出 0 条」。
 
 ---
 
 ## 从源码构建
 
 ```bash
+git clone https://github.com/w0odst0ck/PageHarvest.git
+cd PageHarvest
+
+# 扩展
+npm install
+npm run build:ext     # 产物在 apps/extension/dist/
+
+# 桌面版
 pip install flask openpyxl beautifulsoup4 pyinstaller
 pyinstaller build.spec
-# 产物: dist/PageHarvest.exe
+
+# 测试
+npm test
+python -m pytest tests/ -q
+```
+
+**项目结构**
+
+```
+shared/           解析器唯一真源（三端共用）
+apps/extension/   浏览器扩展
+apps/web/         静态网页版
+src/              Python 应用（CLI / Flask）
+tools/            构建与同步脚本
 ```
 
 ---
 
-## 项目结构
+## 致谢
 
-```
-shared/               # 共享数据资产 —— 解析器的唯一真源
-├── parsers/          # 1688 / 震坤行 / 京东（+ shared/dom）
-├── dispatch-core.js  # 平台识别与路由（Node 与浏览器共用）
-├── mapping.js        # 字段归一
-├── server.js         # 常驻进程，供 Python 调用
-└── cli.js            # 命令行入口
-
-apps/
-├── extension/        # Chrome 扩展
-│   ├── public/       # manifest / popup / background
-│   ├── src/          # 页内注入脚本
-│   └── dist/         # 构建产物（npm run build:ext）
-├── web/              # 静态网页版（GitHub Pages 发布目录）
-└── (cli 见 src/cli/)
-
-src/                  # Python 业务层
-├── cli/              # 离线 / 在线 CLI 入口
-├── web/              # Flask Web 应用
-├── api/              # API 层
-│   ├── parser_entry.py   # 解析入口：JS / 原生切换开关
-│   └── jsbridge/         # Python ↔ Node 桥接
-├── core/             # 统一数据模型（红线）
-├── platforms/        # Python 解析器（红线，兼容保留）
-├── selection/        # 选品分析算法（红线）
-├── gap/              # 商品缺口分析（红线）
-└── pipeline/         # 命令行管道（红线）
-
-tools/                # 构建与同步脚本
-tests/                # JS + Python 测试
-```
-
-**解析器只有一份。** 扩展直接注入 `shared/`，网页版由
-`tools/sync-site-parsers.js` 单向同步，Python 经 `jsbridge` 调 Node。
-改解析规则只需改 `shared/parsers/`。
-
----
-
-## 技术栈
-
-- **后端**：Python + Flask
-- **前端**：原生 HTML / CSS / JS（无框架依赖）
-- **解析**：BeautifulSoup + 正则
-- **输出**：CSV / TXT / Excel (openpyxl)
-- **分发**：PyInstaller 单文件 exe
-
----
+- 1688 详情页图片提取参考 [jiyun/1688](https://github.com/jiyun/1688)
+- 整页保存推荐 [SingleFile](https://github.com/gildas-lormeau/SingleFile)
 
 ## License
 

@@ -73,8 +73,20 @@ ph_debug.log
 node_modules/
 /test_jd.js
 /test_jd_browser.html
-site/assets/test/
+# 测试样本需要入库（解析器测试依赖）；页面不引用，不会漏给消费者
 
 # 依赖清单：package.json 需要入库（core 解析器依赖 jsdom），锁文件不入库
 /package-lock.json
 extension/dist/
+
+# 只给自己的，永不提交
+notes/
+*.notes.md
+DRAFT*
+TODO*
+_scratch/
+*.local
+
+# 编辑器
+.idea/
+.vscode/
