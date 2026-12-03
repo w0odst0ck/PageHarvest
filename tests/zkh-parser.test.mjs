@@ -38,7 +38,7 @@ function loadParser(parserPath) {
   return runInNewContext('ZKHParser', context);
 }
 
-const parserPath = new URL('../site/assets/js/parsers/zkh.js', import.meta.url).pathname;
+const parserPath = new URL('../apps/web/assets/js/parsers/zkh.js', import.meta.url).pathname;
 const ZKHParser = loadParser(parserPath);
 
 console.log('不依赖页面的自检：');

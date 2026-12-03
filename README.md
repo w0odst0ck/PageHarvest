@@ -106,17 +106,40 @@ pyinstaller build.spec
 ## 项目结构
 
 ```
-web/              # Flask Web 应用
-├── app.py        # 主入口
-├── templates/    # HTML 模板
-└── static/       # CSS / JS / 图片
-api/              # API 路由层
-core/             # 核心：统一数据模型、详情页解析注册表
-platforms/        # 各平台适配器（1688 / 震坤行 / 京东）
-selection/        # 选品分析算法
-gap/              # 商品缺口分析
-pipeline/         # 命令行管道脚本
+shared/               # 共享数据资产 —— 解析器的唯一真源
+├── parsers/          # 1688 / 震坤行 / 京东（+ shared/dom）
+├── dispatch-core.js  # 平台识别与路由（Node 与浏览器共用）
+├── mapping.js        # 字段归一
+├── server.js         # 常驻进程，供 Python 调用
+└── cli.js            # 命令行入口
+
+apps/
+├── extension/        # Chrome 扩展
+│   ├── public/       # manifest / popup / background
+│   ├── src/          # 页内注入脚本
+│   └── dist/         # 构建产物（npm run build:ext）
+├── web/              # 静态网页版（GitHub Pages 发布目录）
+└── (cli 见 src/cli/)
+
+src/                  # Python 业务层
+├── cli/              # 离线 / 在线 CLI 入口
+├── web/              # Flask Web 应用
+├── api/              # API 层
+│   ├── parser_entry.py   # 解析入口：JS / 原生切换开关
+│   └── jsbridge/         # Python ↔ Node 桥接
+├── core/             # 统一数据模型（红线）
+├── platforms/        # Python 解析器（红线，兼容保留）
+├── selection/        # 选品分析算法（红线）
+├── gap/              # 商品缺口分析（红线）
+└── pipeline/         # 命令行管道（红线）
+
+tools/                # 构建与同步脚本
+tests/                # JS + Python 测试
 ```
+
+**解析器只有一份。** 扩展直接注入 `shared/`，网页版由
+`tools/sync-site-parsers.js` 单向同步，Python 经 `jsbridge` 调 Node。
+改解析规则只需改 `shared/parsers/`。
 
 ---
 

@@ -65,7 +65,7 @@ def _get_bridge():
         return _bridge
     _bridge_checked = True
     try:
-        from phcore import bridge as _b
+        from api.jsbridge import bridge as _b
 
         _bridge = _b
     except Exception as exc:  # noqa: BLE001 - 缺 Node / 缺模块都归为不可用
