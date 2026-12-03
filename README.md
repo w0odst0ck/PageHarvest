@@ -8,31 +8,40 @@
 
 ## 怎么用
 
-三种方式，按方便程度选。
+三种方式功能相同，按使用场景选。
 
-### 一、浏览器扩展（推荐）
+| 方式 | 适合 | 拿到 |
+|---|---|---|
+| 浏览器扩展 | 边逛边解析 | `pageharvest-extension.zip` |
+| 桌面版 | 批量处理已存的页面 | `PageHarvest.exe` |
+| 在线网页版 | 免安装，临时用 | 直接打开网页 |
+
+**三个都在同一个 Release 里。**
+
+---
+
+### 一、浏览器扩展
 
 在商品页或搜索页点一下图标，直接看结果、导出 Excel。
 
-安装：
-
-1. 下载 [extension.zip](https://github.com/w0odst0ck/PageHarvest/releases/latest/download/pageharvest-extension.zip)，解压
+1. 下载 [pageharvest-extension.zip](https://github.com/w0odst0ck/PageHarvest/releases/latest/download/pageharvest-extension.zip)，解压
 2. 打开 `chrome://extensions`，开启「开发者模式」
 3. 点「加载已解压的扩展程序」，选中解压出来的目录
 
 支持 `s.1688.com`、`www.zkh.com`、`item.jd.com` 等商品页面。
 
-### 二、网页版（免安装）
+### 二、桌面版
+
+1. 从 [Releases](https://github.com/w0odst0ck/PageHarvest/releases/latest) 下载 `PageHarvest.exe`
+2. 双击运行，浏览器自动打开 `http://localhost:8080`
+
+Linux 用户下载无扩展名的 `PageHarvest` 那个文件。
+
+### 三、在线网页版
 
 👉 **[w0odst0ck.github.io/PageHarvest](https://w0odst0ck.github.io/PageHarvest/)**
 
-把页面保存成 HTML、打包成 ZIP，拖进去解析。
-
-**适合**：不想装扩展，或者要批量处理已经存下来的页面。
-
-### 三、桌面版
-
-从 [Releases](https://github.com/w0odst0ck/PageHarvest/releases) 下载 `PageHarvest.exe`，双击运行，浏览器打开 `http://localhost:8080`。
+把页面保存成 HTML、打包成 ZIP，拖进去解析。文件全程在浏览器里处理。
 
 ---
 
