@@ -95,7 +95,6 @@ _scratch/
 /modules/
 /lib/
 /config/
-/scripts/userscripts/
 /legacy/
 /.guard.md
 /reasonix.toml
