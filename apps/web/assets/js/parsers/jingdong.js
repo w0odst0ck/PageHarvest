@@ -392,9 +392,19 @@ const JDParser = (() => {
         }
       } catch (e) { /* ignore */ }
     }
-    // .sku-name（用预解析的 dom）
+    // .sku-name（老版页面）
     const skuName = doc && doc.querySelector('.sku-name');
     if (skuName) return skuName.textContent.trim();
+
+    // 新版详情页把商品名放在 .sku-title-name 里，
+    // 外层是 .sku-title-text / .sku-title / .page-right-skuname。
+    if (doc) {
+      const titleEl = doc.querySelector('.sku-title-name') || doc.querySelector('.sku-title-text');
+      if (titleEl) {
+        const t = (titleEl.textContent || '').trim();
+        if (t.length >= 4) return t;
+      }
+    }
 
     // 新版详情页把商品名放在 h1 里，class 名带哈希没法靠名字匹配。
     // 必须在 <title> 之前判断 —— <title> 是「商品名 - 京东」，
@@ -439,6 +449,26 @@ const JDParser = (() => {
   }
 
   function extractPrice(html, doc) {
+    // 主商品价：class 形如 product-price--value，字号最大、京东红。
+    // 页面上还有几百个 recommend-goods__price-txt（推荐位），
+    // 用 [class*="price"] 兜底会抓到推荐价，必须先精确匹配。
+    if (doc) {
+      const mainEl = doc.querySelector('[class*="product-price--value"]');
+      if (mainEl) {
+        const v = parseFloat((mainEl.textContent || '').replace(/[^\d.]/g, ''));
+        if (v > 0) return { min: v, max: v };
+      }
+      // 有些页面把符号和数字分开渲染
+      const box = doc.querySelector('[class*="product-price--main"]');
+      if (box) {
+        const m = (box.textContent || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+        if (m) {
+          const v = parseFloat(m[1]);
+          if (v > 0) return { min: v, max: v };
+        }
+      }
+    }
+
     // 新版 JD 价格区域: class=price>...class=value>69.41
     // 循环收集全部价格（多 SKU 页面取 min/max）
     const allPrices = [];
@@ -516,6 +546,21 @@ const JDParser = (() => {
     const seen = new Set();
     const images = [];
 
+    // 新版详情页主图：class 含 pc-__image_main__，父级是
+    // continuous-product--image。先收这个，避免把页面 logo、
+    // 二维码、推荐位缩略图混进来。
+    const mainImgRe = /<img[^>]*class="[^"]*pc-__image_main__[^"]*"[^>]*src="(https?:\/\/[^"]+)"/gi;
+    let mainMatch;
+    const mainImgs = [];
+    while ((mainMatch = mainImgRe.exec(html)) !== null) {
+      const url = mainMatch[1];
+      if (!url.startsWith('data:') && !seen.has(url)) {
+        seen.add(url);
+        mainImgs.push(url);
+      }
+    }
+    if (mainImgs.length > 0) return mainImgs;
+
     /**
      * 判断是否为京东商品图 CDN 路径（排除 UI 图标）
      */
@@ -523,13 +568,20 @@ const JDParser = (() => {
       const m = url.match(/https?:\/\/img\d+\.360buyimg\.com(\/[^\s"'<>]+)/);
       if (!m) return false;
       const path = m[1];
-      for (const prefix of ['/n1/', '/n0/', '/n5/', '/s1/', '/s0/', '/pcpubliccms/s1440x1440']) {
-        if (path.startsWith(prefix)) {
-          const fn = url.split('/').pop().toLowerCase();
-          if (fn.includes('icon')) return false;
-          return true;
-        }
+
+      // 排除 UI 元素：图标、徽章、二维码这类
+      const fn = url.split('/').pop().toLowerCase();
+      if (fn.includes('icon') || fn.includes('logo') || fn.includes('qrcode')) return false;
+
+      // 商品图的几个稳定路径前缀
+      for (const prefix of ['/n1/', '/n0/', '/n5/', '/s1/', '/s0/']) {
+        if (path.startsWith(prefix)) return true;
       }
+
+      // pcpubliccms 是京东 CMS 的图床，路径形如 /pcpubliccms/jfs/t1/...
+      // 固定匹配 '/pcpubliccms/s1440x1440' 会漏掉绝大多数商品图。
+      if (path.startsWith('/pcpubliccms/')) return true;
+
       return false;
     }
 
@@ -661,6 +713,11 @@ const JDParser = (() => {
         html.includes('data-sku') && html.includes('search.jd.com')) {
       return 'search';
     }
+    // 新版「连续商品流」页面（continuous-product）：React 渲染，
+    // 商品名在 h1，价格在 .continuous-product--price，主图在
+    // .continuous-product--image。老 class 名一个都不出现。
+    if (html.includes('continuous-product--')) return 'detail';
+
     // 详情页特征
     if (html.includes('sku-name') ||
         html.includes('summary-price') ||

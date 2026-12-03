@@ -331,3 +331,43 @@ test('1688 详情页 SKU 价格能取到', () => {
   assert.ok(prices.includes(21.5), `应包含 21.5，实际 ${prices.join(',')}`);
   assert.ok(prices.includes(35.8), `应包含 35.8，实际 ${prices.join(',')}`);
 });
+
+test('震坤行新版页面：Tailwind 原子类下仍能取到关键字段', () => {
+  // 改版后 class 全是 utility 类（text-[13px]、flex），
+  // 只能靠页面上的中文标签文字定位。
+  const html = `<html><body>
+    <h1 class="text-[18px] font-bold"><span>MANVA/敏华电工 LED指示牌 M3516</span></h1>
+    <div><span class="text-[13px]">官网价</span><span><span>￥</span><span>21</span><span>.</span><span>50</span></span></div>
+    <div class="flex"><span>品牌名称</span><div><span>MANVA/敏华电工</span></div></div>
+    <div class="flex"><span>商品型号</span><div><span>M-BLZD-1LROE</span></div></div>
+    <div class="flex"><span>订货编码</span><div><span>AA5979161</span></div></div>
+    <img src="https://private.zkh.com/PRODUCT/BIG/BIG_AE0325440_01.jpg">
+  </body></html>`;
+
+  const parser = dispatch.loadParser('zkh', DOMParserCtor);
+  assert.equal(parser.isDetailPage(html), true, '新版详情页应被识别');
+  assert.equal(parser.detectPageType(html), 'detail');
+
+  const det = parser.parseDetail(html);
+  assert.equal(det.brand, 'MANVA/敏华电工');
+  assert.equal(det.model, 'M-BLZD-1LROE');
+  assert.equal(det.price_min, 21.5);
+  assert.ok((det.main_images || []).length > 0, '主图应从 private.zkh.com 提取');
+});
+
+test('京东新版页面：主价不能取成推荐位的价', () => {
+  // 页面里有几百个 recommend-goods__price-txt，
+  // 用 [class*="price"] 兜底会抓到推荐价。主价是 product-price--value。
+  const html = `<html><body>
+    <span class="sku-title-name">小米 REDMI Note 17 8+256</span>
+    <div class="product-price--main"><span class="product-price--value">1008.57</span></div>
+    <div class="recommend-goods__price-main"><span class="recommend-goods__price-txt">79.9</span></div>
+    <div class="recommend-goods__price-main"><span class="recommend-goods__price-txt">109.55</span></div>
+  </body></html>`;
+
+  const parser = dispatch.loadParser('jingdong', DOMParserCtor);
+  const det = parser.parseDetail(html);
+
+  assert.equal(det.price_min, 1008.57, '应取主价而非推荐价');
+  assert.equal(det.title, '小米 REDMI Note 17 8+256');
+});

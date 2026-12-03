@@ -41,11 +41,22 @@ const ZKHParser = (() => {
   }
 
   function isDetailPage(html) {
-    return detect(html) && !isSearchPage(html) && (
-      html.includes('sku-number') ||
-      html.includes('sku-price-wrap-new') ||
-      html.includes('gallery-slick-box')
-    );
+    if (!detect(html) || isSearchPage(html)) return false;
+
+    // 老版结构
+    if (html.includes('sku-number') ||
+        html.includes('sku-price-wrap-new') ||
+        html.includes('gallery-slick-box')) {
+      return true;
+    }
+
+    // 新版：Tailwind 原子类，没有语义 class。用内容特征判断：
+    // 详情页必有「官网价」标签和商品图 CDN。
+    const hasPriceLabel = html.includes('官网价') || html.includes('会员价');
+    const hasProductImage = html.includes('private.zkh.com/PRODUCT/');
+    const hasBrandLabel = html.includes('品牌名称') || html.includes('商品型号');
+
+    return hasProductImage && (hasPriceLabel || hasBrandLabel);
   }
 
   function detectPageType(html) {
@@ -209,14 +220,16 @@ const ZKHParser = (() => {
     // 2. 商品 ID
     detail.product_id = extractProductId(html);
 
-    // 3. SKU 编码（订货编码）
-    detail.sku_code = extractSkuCode(doc, html);
+    // 3. SKU 编码（订货编码）。
+    //    新版页面上这个字段是图片，文本里取不到；
+    //    震坤行的订货编码就是商品 ID，回退即可。
+    detail.sku_code = extractSkuCode(doc, html) || detail.product_id;
 
     // 4. 品牌
-    detail.brand = extractParam(doc, '品牌');
+    detail.brand = extractParam(doc, '品牌名称') || extractParam(doc, '品牌');
 
     // 5. 型号（制造商型号）
-    detail.model = extractParam(doc, '制造商型号');
+    detail.model = extractParam(doc, '商品型号') || extractParam(doc, '制造商型号') || extractParam(doc, '型号');
 
     // 6. 价格
     const [priceMin, priceMax] = extractPrice(doc, html);
@@ -302,9 +315,22 @@ const ZKHParser = (() => {
     const m3 = html.match(/"proGroupNo":\s*"([A-Z0-9]+)"/);
     if (m3) return m3[1];
 
-    // 从 URL 提取
+    // 从 URL 提取（实时页面）
     const m4 = html.match(/\/item\/([^./?]+)/);
-    return m4 ? m4[1] : '';
+    if (m4) return m4[1];
+
+    // 离线快照：saved from url 注释里带着原始地址
+    const m5 = html.match(/saved from url=\(\d+\)(https?:\/\/[^\s"]+)/);
+    if (m5) {
+      const m6 = m5[1].match(/\/item\/([^./?]+)/);
+      if (m6) return m6[1];
+    }
+
+    // 图片文件名：PRO_AA5979161_01.jpg
+    const m7 = html.match(/PRO_([A-Z0-9]+)_\d+\.(?:jpg|jpeg|png|webp)/i);
+    if (m7) return m7[1];
+
+    return '';
   }
 
   function extractSkuCode(doc, html) {
@@ -320,25 +346,52 @@ const ZKHParser = (() => {
     return m ? m[1] : '';
   }
 
+  /**
+   * 按中文标签取值。
+   *
+   * 震坤行改版后用了 Tailwind 原子类（text-[13px]、flex、mb-2），
+   * 没有任何语义 class 可依赖。但页面上「品牌名称」「商品型号」
+   * 这些标签文字是固定的，反而是最稳的定位锚点。
+   *
+   * 做法：找到文本恰好等于标签的元素，值在它的下一个兄弟或父级里。
+   */
   function extractParam(doc, key) {
-    // 从 params-wrap 中查找指定 key
-    const items = doc.querySelectorAll('.params-wrap .params-item, .params-item, .param-item');
-    for (const item of items) {
+    // 老结构：params-wrap 里的条目
+    for (const item of doc.querySelectorAll('.params-wrap .params-item, .params-item, .param-item')) {
       const t = text(item);
-      if (t.startsWith(key) || t.startsWith(key + ' ')) {
-        return t.replace(/^[^：:]*[：:]/, '').trim();
+      if (t.startsWith(key)) return t.replace(/^[^：:]*[：:]/, '').trim();
+    }
+
+    // 新结构：按标签文字定位
+    const all = doc.querySelectorAll('span, div, label, dt, th');
+    for (const el of all) {
+      const t = text(el);
+      if (t !== key && t !== `${key}：` && t !== `${key}:`) continue;
+
+      // 值在同级下一个元素
+      let sib = el.nextElementSibling;
+      while (sib) {
+        const v = text(sib);
+        if (v && v !== '?') return v;
+        sib = sib.nextElementSibling;
+      }
+      // 或者在父级的下一个兄弟里
+      const parentSib = el.parentElement?.nextElementSibling;
+      if (parentSib) {
+        const v = text(parentSib);
+        if (v && v !== '?') return v;
       }
     }
-    // 纯文本查找
-    const allText = doc.body ? doc.body.textContent : '';
-    const re = new RegExp(key + '[：:]*\\s*([^，,\\s]+(?:[\\s/][^，,\\s]+)*)');
-    const m = allText.match(re);
-    return m ? m[1].trim() : '';
+    return '';
   }
 
   function extractPrice(doc, html) {
-    // 1. 从 SKU 价格区提取
-    const priceAreas = doc.querySelectorAll('.sku-price-wrap-new, [class*="sku-price"]');
+    // 1. 从 SKU 价格区提取。
+    //    新版类名形如 style-module__QvzUyq__skuPriceWrap，
+    //    前缀是随构建变化的哈希，只有后缀 skuPriceWrap 稳定。
+    const priceAreas = doc.querySelectorAll(
+      '.sku-price-wrap-new, [class*="sku-price"], [class*="skuPriceWrap"], [class*="wrapFlex"]'
+    );
     for (const pa of priceAreas) {
       const t = text(pa);
       const m = t.match(/[¥￥]?\s*([\d.]+)\s*\/\s*\S+/);
@@ -348,8 +401,22 @@ const ZKHParser = (() => {
       }
     }
 
-    // 2. 兜底：官网价
-    const m = html.match(/官网价[¥￥]\s*([\d.]+)/);
+    // 2. 新版页面：价格被拆成多个 span（￥ / 21 / . / 50），
+    //    整段正则匹配不到。按标签定位后拼文本。
+    for (const el of doc.querySelectorAll('span, div')) {
+      if (text(el) !== '官网价') continue;
+      const box = el.parentElement;
+      if (!box) continue;
+      const t = text(box);
+      const m = t.match(/[￥¥]\s*([\d.]+)/);
+      if (m) {
+        const val = parseFloat(m[1]);
+        if (val > 0) return [val, val];
+      }
+    }
+
+    // 3. 兜底：整段正则
+    const m = html.match(/官网价[官网价\s￥¥]*([\d.]+)/);
     if (m) {
       const val = parseFloat(m[1]);
       if (val > 0) return [val, val];
@@ -382,7 +449,28 @@ const ZKHParser = (() => {
       }
     }
 
-    // 策略2: 属性表格
+    // 策略2: 新版页面 —— 标签和值成对出现在相邻的 span/div 里。
+    // 比如「电压(AC)」紧跟着「220.0V」。按相邻兄弟配对提取。
+    if (Object.keys(attrs).length === 0) {
+      const KNOWN_LABELS = [
+        '品牌名称', '商品型号', '包装规格', '订货编码', '起订量', '最小包装量',
+        '是否带强启', '方向', '电压(DC)', '电压(AC)', '功率(W)', '应急照明时长(min)',
+        '单/双面', '安装方式', '防护等级', '材质', '颜色', '尺寸',
+      ];
+      const candidates = doc.querySelectorAll('span, div, dt, dd, li');
+      for (const el of candidates) {
+        if (el.children.length > 0) continue;
+        const label = text(el);
+        if (!KNOWN_LABELS.includes(label)) continue;
+
+        const sib = el.nextElementSibling;
+        if (!sib) continue;
+        const val = text(sib);
+        if (val && val !== '?' && val !== label) attrs[label] = val;
+      }
+    }
+
+    // 策略3: 属性表格
     if (Object.keys(attrs).length === 0) {
       const rows = doc.querySelectorAll('.attribute-table tr, .params-table tr, [class*="attribute"] tr, .detail-params tr');
       rows.forEach(row => {
@@ -437,6 +525,20 @@ const ZKHParser = (() => {
   function extractMainImages(doc, html) {
     const seen = new Set();
     const images = [];
+
+    // 策略0: 震坤行商品图 CDN。地址形如
+    //   https://private.zkh.com/PRODUCT/BIG/BIG_AE0325440_01.jpg
+    // 这个路径特征比任何 class 名都稳定。
+    const cdnRe = /https?:\/\/private\.zkh\.com\/PRODUCT\/[A-Z]+\/[A-Z]+_[A-Z0-9]+_\d+\.(?:jpg|jpeg|png|webp)/gi;
+    let cdnMatch;
+    while ((cdnMatch = cdnRe.exec(html)) !== null) {
+      const url = cdnMatch[0];
+      if (!seen.has(url)) {
+        seen.add(url);
+        images.push(url);
+      }
+    }
+    if (images.length > 0) return images;
 
     // 策略1: 从 gallery 容器提取 base64 内嵌图片（SingleFile 保存）
     const gallerySelectors = [
