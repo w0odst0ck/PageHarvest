@@ -6,10 +6,10 @@
  */
 
 const INJECT_FILES = [
-  'phcore/dispatch-core.js',
-  'phcore/parsers/zkh/index.js',
-  'phcore/parsers/alibaba/index.js',
-  'phcore/parsers/jingdong/index.js',
+  'shared/dispatch-core.js',
+  'shared/parsers/zkh/index.js',
+  'shared/parsers/alibaba/index.js',
+  'shared/parsers/jingdong/index.js',
   'injected/parser.js',
 ];
 

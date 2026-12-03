@@ -17,7 +17,7 @@ import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const dispatch = require('../dispatch.js');
+const dispatch = require('../../shared/dispatch.js');
 
 const DOMParserCtor = new JSDOM('').window.DOMParser;
 

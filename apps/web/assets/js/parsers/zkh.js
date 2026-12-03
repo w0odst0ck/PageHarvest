@@ -1,7 +1,7 @@
 /*
  * ⚠️ 自动生成，不要直接改这个文件。
- * 真源：phcore/parsers/zkh/index.js
- * 同步：node sync-site-parsers.js
+ * 真源：shared/parsers/zkh/index.js
+ * 同步：node tools/sync-site-parsers.js
  */
 /**
  * 震坤行 (zkh.com) 搜索页 + 详情页解析器

@@ -43,9 +43,12 @@ ENV_TIMEOUT = "PAGEHARVEST_NODE_TIMEOUT"
 DEFAULT_TIMEOUT_SEC = 30.0
 
 # core/ 目录（本文件所在目录）
-_CORE_DIR = Path(__file__).resolve().parent
+# shared/ 在仓库根目录，桥接模块在 src/api/jsbridge/ —— 两者不同层。
+# 往上三级回到仓库根，再进 shared/。
+_CORE_DIR = Path(__file__).resolve().parents[3] / "shared"
 _REPO_ROOT = _CORE_DIR.parent
 _SERVER_JS = _CORE_DIR / "server.js"
+_SERVER_JS_FALLBACK = Path(__file__).resolve().parent / "server.js"
 
 
 class BridgeError(RuntimeError):

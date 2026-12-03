@@ -1,7 +1,7 @@
 /**
  * 扩展注入链路的端到端测试
  *
- * 扩展不能直接 require phcore —— Chrome 靠 executeScript 逐文件注入，
+ * 扩展不能直接 require shared —— Chrome 靠 executeScript 逐文件注入，
  * 每个文件独立执行、共享页面全局。这里用 JSDOM 模拟这个过程：
  * 在页面全局里依次求值注入文件，再取 parser.js 的返回值。
  *
@@ -19,12 +19,12 @@ import { JSDOM } from 'jsdom';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 
-const DIST = join(ROOT, 'extension/dist');
+const DIST = join(ROOT, 'apps/extension/dist');
 const INJECT = [
-  'phcore/dispatch-core.js',
-  'phcore/parsers/zkh/index.js',
-  'phcore/parsers/alibaba/index.js',
-  'phcore/parsers/jingdong/index.js',
+  'shared/dispatch-core.js',
+  'shared/parsers/zkh/index.js',
+  'shared/parsers/alibaba/index.js',
+  'shared/parsers/jingdong/index.js',
   'injected/parser.js',
 ];
 
@@ -43,17 +43,17 @@ function inject(fixturePath, pageUrl) {
   for (const rel of INJECT) {
     const abs = join(DIST, rel);
     if (!existsSync(abs)) {
-      throw new Error(`构建产物缺 ${rel}，先跑 node build-extension.js`);
+      throw new Error(`构建产物缺 ${rel}，先跑 node tools/build-extension.js`);
     }
     last = win.eval(readFileSync(abs, 'utf8'));
   }
   return last;
 }
 
-const FIXTURES = join(ROOT, 'site/assets/test');
+const FIXTURES = join(ROOT, 'apps/web/assets/test');
 
 test('构建产物齐全且 manifest 合法', () => {
-  assert.ok(existsSync(DIST), 'extension/dist 不存在，先跑 node build-extension.js');
+  assert.ok(existsSync(DIST), 'extension/dist 不存在，先跑 node tools/build-extension.js');
 
   const manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
   assert.equal(manifest.manifest_version, 3);
@@ -142,15 +142,15 @@ test('不支持的页面明确报错，而不是返回空数组', () => {
   assert.ok(last.error.includes('不是支持的平台'), `错误信息应说明平台不支持，实际：${last.error}`);
 });
 test('网页版解析器与真源逐字节一致', () => {
-  // 网页版曾经长期落后于 phcore：扩展侧修了跨平台误判，网页侧没跟上。
+  // 网页版曾经长期落后于共享核心：扩展侧修了跨平台误判，网页侧没跟上。
   // 这条测试就是为了让这种分裂立刻失败，而不是等用户发现结果不对。
   const platforms = ['zkh', 'alibaba', 'jingdong'];
   const banner = (p) =>
-    `/*\n * ⚠️ 自动生成，不要直接改这个文件。\n * 真源：phcore/parsers/${p}/index.js\n * 同步：node sync-site-parsers.js\n */\n`;
+    `/*\n * ⚠️ 自动生成，不要直接改这个文件。\n * 真源：shared/parsers/${p}/index.js\n * 同步：node tools/sync-site-parsers.js\n */\n`;
 
   for (const p of platforms) {
-    const src = readFileSync(join(ROOT, 'phcore/parsers', p, 'index.js'), 'utf8');
-    const sitePath = join(ROOT, 'site/assets/js/parsers', `${p}.js`);
+    const src = readFileSync(join(ROOT, 'shared/parsers', p, 'index.js'), 'utf8');
+    const sitePath = join(ROOT, 'apps/web/assets/js/parsers', `${p}.js`);
     assert.ok(existsSync(sitePath), `网页版缺 ${p}.js`);
     assert.equal(
       readFileSync(sitePath, 'utf8'),
@@ -161,8 +161,8 @@ test('网页版解析器与真源逐字节一致', () => {
 
   // 调度逻辑同样不能分裂
   assert.equal(
-    readFileSync(join(ROOT, 'site/assets/js/dispatch-core.js'), 'utf8'),
-    readFileSync(join(ROOT, 'phcore/dispatch-core.js'), 'utf8'),
+    readFileSync(join(ROOT, 'apps/web/assets/js/dispatch-core.js'), 'utf8'),
+    readFileSync(join(ROOT, 'shared/dispatch-core.js'), 'utf8'),
     'dispatch-core 与真源不一致，跑 node sync-site-parsers.js',
   );
 });

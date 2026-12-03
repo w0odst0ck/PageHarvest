@@ -2,7 +2,7 @@
 /**
  * 构建扩展
  *
- * 扩展目录不能直接引用 phcore/ —— Chrome 只能加载扩展目录内的文件，
+ * 扩展目录不能直接引用 shared/ —— Chrome 只能加载扩展目录内的文件，
  * 而且注入到页面的脚本路径必须可预测。所以把源文件复制成扁平结构。
  *
  * 不做打包、不做压缩、不引入构建工具：文件就几个，复制即可。
@@ -11,22 +11,20 @@
 
 'use strict';
 
-const { cpSync, mkdirSync, rmSync, readdirSync, statSync, existsSync } = require('fs');
+const { cpSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } = require('fs');
 const { join, dirname } = require('path');
-const { writeFileSync, readFileSync } = require('fs');
 
-const ROOT = __dirname;
-const SRC = join(ROOT, 'extension');
-const OUT = join(ROOT, 'extension/dist');
+const ROOT = join(__dirname, '..');
+const OUT = join(ROOT, 'apps/extension/dist');
 
 const COPIES = [
   // [源, 目标]（目标相对 dist）
-  ['extension/public', '.'], // manifest / popup / background / lib
-  ['phcore/dispatch-core.js', 'phcore/dispatch-core.js'],
-  ['phcore/parsers/zkh/index.js', 'phcore/parsers/zkh/index.js'],
-  ['phcore/parsers/alibaba/index.js', 'phcore/parsers/alibaba/index.js'],
-  ['phcore/parsers/jingdong/index.js', 'phcore/parsers/jingdong/index.js'],
-  ['extension/src/parser.js', 'injected/parser.js'],
+  ['apps/extension/public', '.'], // manifest / popup / background / lib
+  ['shared/dispatch-core.js', 'shared/dispatch-core.js'],
+  ['shared/parsers/zkh/index.js', 'shared/parsers/zkh/index.js'],
+  ['shared/parsers/alibaba/index.js', 'shared/parsers/alibaba/index.js'],
+  ['shared/parsers/jingdong/index.js', 'shared/parsers/jingdong/index.js'],
+  ['apps/extension/src/parser.js', 'injected/parser.js'],
 ];
 
 function build() {
@@ -56,10 +54,10 @@ function verify() {
     'popup.js',
     'background.js',
     'lib/xlsx.full.min.js',
-    'phcore/dispatch-core.js',
-    'phcore/parsers/zkh/index.js',
-    'phcore/parsers/alibaba/index.js',
-    'phcore/parsers/jingdong/index.js',
+    'shared/dispatch-core.js',
+    'shared/parsers/zkh/index.js',
+    'shared/parsers/alibaba/index.js',
+    'shared/parsers/jingdong/index.js',
     'injected/parser.js',
   ];
 
@@ -84,7 +82,7 @@ function verify() {
   if (absent.length) throw new Error(`background.js 引用了不存在的文件：${absent.join(', ')}`);
 
   // MV3 service worker 不能用 CommonJS/ESM 混写；dispatch-core 走双格式导出
-  const core = readFileSync(join(OUT, 'phcore/dispatch-core.js'), 'utf8');
+  const core = readFileSync(join(OUT, 'shared/dispatch-core.js'), 'utf8');
   if (!core.includes('__PHCore')) {
     throw new Error('dispatch-core.js 缺浏览器侧导出（__PHCore）');
   }
