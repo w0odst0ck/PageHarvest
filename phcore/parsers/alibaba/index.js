@@ -82,73 +82,180 @@ const AlibabaParser = (() => {
   }
 
   // ── 搜索页解析 ──
-  // 兼容两种结构：
-  //   A) 新版: .offer-list-item-wrap
-  //   B) 旧版: .search-offer-item (来自 Python 解析器)
+  //
+  // 1688 搜索页有两套结构，必须都支持：
+  //
+  //   A) 新版（CSS Modules）—— 现在线上就是这个
+  //      卡片：div[data-offer-grid-cell]
+  //      类名带哈希：titleRow--yU3JSAPp、priceMain--gOVM3HWw
+  //      哈希后缀每次发版都变，【不能】写死全名，只能匹配前缀
+  //
+  //   B) 旧版（class 语义化）
+  //      .offer-list-item-wrap / .search-offer-item
+  //
+  // 实测某真实页：60 张卡片，其中 3 张是广告，57 张是商品。
+  // 旧选择器只命中 9 张 —— 这就是「只读取了一部分」的原因。
+
+  /** 按 CSS Modules 前缀匹配类名，兼容哈希后缀变化 */
+  function byPrefix(doc, prefix) {
+    return doc.querySelectorAll(`[class^="${prefix}--"], [class*=" ${prefix}--"]`);
+  }
+
+  /** 取卡片内第一个前缀匹配元素的文本 */
+  function textByPrefix(item, prefix) {
+    const el = byPrefix(item, prefix)[0];
+    return el ? text(el) : '';
+  }
+
+  /**
+   * 新版卡片解析
+   * @param {Element} cell div[data-offer-grid-cell]
+   * @param {Element} card 卡片内的 a.offerCard
+   */
+  function parseNewCard(cell, card) {
+    const p = {};
+
+    // 商品 ID：优先 data-complete-offer-id（广告位没有这个属性）
+    const completeId = attr(cell, 'data-complete-offer-id');
+    p.product_id = completeId || attr(cell, 'data-offer-expose-id') || '';
+
+    // 标题：titleText 里嵌了一层 div
+    const titleWrap = byPrefix(card, 'titleText')[0];
+    p.title = titleWrap ? text(titleWrap) : '';
+
+    // 价格：priceSign + priceMain 分开渲染（¥ / 75）
+    const priceEl = byPrefix(card, 'priceMain')[0];
+    const priceText = priceEl ? text(priceEl) : '';
+    const priceMatch = priceText.replace(/,/g, '').match(/[\d]+(?:\.[\d]+)?/);
+    p.price = priceMatch ? parseFloat(priceMatch[0]) : 0;
+    p.price_range = priceMatch ? priceMatch[0] : '';
+
+    // 链接：不一定有 offerCard 包着，直接找商品详情链接。
+    // P4P 广告位用的是 dj.1688.com 跳转链，没有直链 —— 但商品 ID 是真的，
+    // 用标准格式拼一个，比留空有用。
+    const linkEl = card.querySelector('a[href*="detail.1688.com/offer/"]') || card.querySelector('a[href*="offer/"]');
+    p.link = attr(linkEl, 'href') || '';
+    if (!p.link && p.product_id) {
+      p.link = `https://detail.1688.com/offer/${p.product_id}.html`;
+    }
+
+    // 主图：mainImg 前缀
+    const imgEl = byPrefix(card, 'mainImg')[0];
+    p.images = [];
+    if (imgEl) {
+      const src = attr(imgEl, 'src');
+      if (src && !src.startsWith('data:')) p.images.push(src);
+    }
+
+    // 店铺：shopRow 里的 descText，title 属性是完整店名
+    const shopRow = byPrefix(card, 'shopRow')[0];
+    if (shopRow) {
+      const shopText = byPrefix(shopRow, 'descText')[0];
+      p.shop_name = shopText
+        ? (attr(shopText, 'title') || text(shopText))
+        : '';
+    } else {
+      p.shop_name = '';
+    }
+
+    // 销量/标签：descRow、tagRow 里的文案，「全网2300+件」「回头率47%」
+    const descParts = [];
+    for (const prefix of ['descRow', 'tagRow']) {
+      const row = byPrefix(card, prefix)[0];
+      if (!row) continue;
+      for (const d of byPrefix(row, 'descText')) {
+        const t = text(d);
+        if (t) descParts.push(t);
+      }
+    }
+    p.sales = descParts.join(' ');
+    p.tags = descParts.filter((t) => /榜第|回头率|退货包运费|先采后付|比下游/.test(t));
+
+    return p;
+  }
+
+  /** 旧版卡片解析（保持原有行为） */
+  function parseLegacyCard(item) {
+    const p = {};
+
+    const titleEl = item.querySelector('.offer-title-row a, .title a, [class*="title"] a, [class*="title"]');
+    p.title = text(titleEl || item.querySelector('a[href*="offer/"]'));
+
+    const priceEl = item.querySelector('.offer-price-row, .price, [class*="price"]');
+    const priceText = text(priceEl);
+    const priceMatch = priceText.replace(/,/g, '').match(/[\d]+(?:\.[\d]+)?/);
+    p.price = priceMatch ? parseFloat(priceMatch[0]) : 0;
+    p.price_range = priceText.trim();
+
+    const saleEl = item.querySelector('.sale, [class*="sale"], .desc-text');
+    p.sales = text(saleEl);
+    if (!p.sales) {
+      for (const dt of item.querySelectorAll('.desc-text')) {
+        const t = text(dt);
+        if (t.includes('成交') || t.includes('销量')) {
+          p.sales = t;
+          break;
+        }
+      }
+    }
+
+    const linkEl = item.querySelector('.offer-title-row a, .title a, a[href*="offer/"]');
+    p.link = attr(linkEl || item.querySelector('a[href*="detail.1688.com"]'), 'href') || '';
+
+    const attrPriority = ['data-sf-original-src', 'data-lazyload', 'data-src', 'src'];
+    const imgSelectors = '.main-img, img[class*="img"], img[src*="alicdn"], img[data-sf-original-src], img[data-lazyload]';
+    p.images = extractImages(item, imgSelectors, attrPriority)
+      .filter((url) => !url.startsWith('data:'));
+
+    const shopEl = item.querySelector('.offer-shop-row, [class*="shop"] a');
+    p.shop_name = text(shopEl);
+
+    return p;
+  }
 
   function parseSearch(html) {
     const doc = parseHtml(html);
     const results = [];
 
-    // 尝试两种容器选择器
-    let items = doc.querySelectorAll('.offer-list-item-wrap, [class*="offer-list-item"], .search-offer-item, [class*="search-offer-item"]');
-    // 兜底：找含有 "offer" 关键词的商品容器 div
+    // 优先走新版结构。data-offer-grid-cell 是语义属性，
+    // 不像 CSS Modules 的哈希类名那样随发版变化。
+    const cells = doc.querySelectorAll('[data-offer-grid-cell]');
+
+    if (cells.length > 0) {
+      for (const cell of cells) {
+        try {
+          // 广告位没有 data-complete-offer-id，靠这个剔除
+          if (!attr(cell, 'data-complete-offer-id')) continue;
+
+          // 不依赖 offerCard 这个类名 —— 它也可能不存在或改名。
+          // 直接在整张 cell 里按前缀查，层级差异由 querySelector 自己处理。
+          const p = parseNewCard(cell, cell);
+
+          // 标题为空说明这张卡结构异常，跳过而不是塞空行
+          if (!p.title) continue;
+          results.push(p);
+        } catch (e) {
+          // 单张卡片出错不影响其余
+        }
+      }
+      return results;
+    }
+
+    // 退回旧版结构
+    let items = doc.querySelectorAll(
+      '.offer-list-item-wrap, [class*="offer-list-item"], .search-offer-item, [class*="search-offer-item"]'
+    );
     if (items.length === 0) {
-      items = doc.querySelectorAll('div[class*="offer"]');
-      // 进一步过滤：至少包含标题元素
-      items = Array.from(items).filter(el =>
-        el.querySelector('a[href*="offer"]') ||
-        el.querySelector('[class*="title"]')
+      const candidates = Array.from(doc.querySelectorAll('div[class*="offer"]'));
+      items = candidates.filter(
+        (el) => el.querySelector('a[href*="offer"]') || el.querySelector('[class*="title"]')
       );
     }
 
     for (const item of items) {
       try {
-        const p = {};
-
-        // 标题
-        const titleEl = item.querySelector('.offer-title-row a, .title a, [class*="title"] a, [class*="title"]');
-        p.title = text(titleEl || item.querySelector('a[href*="offer/"]'));
-
-        // 价格
-        const priceEl = item.querySelector('.offer-price-row, .price, [class*="price"]');
-        let priceText = text(priceEl);
-        const priceMatch = priceText.replace(/,/g, '').match(/[\d]+(?:\.[\d]+)?/);
-        p.price = priceMatch ? parseFloat(priceMatch[0]) : 0;
-        p.price_range = priceText.trim();
-
-        // 销量
-        const saleEl = item.querySelector('.sale, [class*="sale"], .desc-text');
-        p.sales = text(saleEl);
-        // 从 desc-text 中找销量/成交
-        if (!p.sales || p.sales.length === 0) {
-          const descTexts = item.querySelectorAll('.desc-text');
-          for (const dt of descTexts) {
-            const t = text(dt);
-            if (t.includes('成交') || t.includes('销量')) {
-              p.sales = t;
-              break;
-            }
-          }
-        }
-
-        // 链接
-        const linkEl = item.querySelector('.offer-title-row a, .title a, a[href*="offer/"]');
-        p.link = attr(linkEl || item.querySelector('a[href*="detail.1688.com"]'), 'href') || '';
-
-        // 图片（增强：尝试多个属性回退）
-        const attrPriority = ['data-sf-original-src', 'data-lazyload', 'data-src', 'src'];
-        const imgSelectors = '.main-img, img[class*="img"], img[src*="alicdn"], img[data-sf-original-src], img[data-lazyload]';
-        p.images = extractImages(item, imgSelectors, attrPriority)
-          .filter(url => !url.startsWith('data:'));
-
-        // 店铺
-        const shopEl = item.querySelector('.offer-shop-row, [class*="shop"] a');
-        p.shop_name = text(shopEl);
-
-        if (p.title) {
-          results.push(p);
-        }
+        const p = parseLegacyCard(item);
+        if (p.title) results.push(p);
       } catch (e) {
         // skip invalid items
       }
