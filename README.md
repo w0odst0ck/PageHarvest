@@ -14,17 +14,11 @@
 
 在商品页或搜索页点一下图标，直接看结果、导出 Excel。
 
-安装（需要自己构建，约 1 分钟）：
+安装：
 
-```bash
-git clone https://github.com/w0odst0ck/PageHarvest.git
-cd PageHarvest
-npm install
-npm run build:ext
-```
-
-然后打开 `chrome://extensions` → 开启「开发者模式」→
-「加载已解压的扩展程序」→ 选 `apps/extension/dist`。
+1. 下载 [extension.zip](https://github.com/w0odst0ck/PageHarvest/releases/latest/download/pageharvest-extension.zip)，解压
+2. 打开 `chrome://extensions`，开启「开发者模式」
+3. 点「加载已解压的扩展程序」，选中解压出来的目录
 
 支持 `s.1688.com`、`www.zkh.com`、`item.jd.com` 等商品页面。
 
