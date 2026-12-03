@@ -93,7 +93,7 @@ Linux 用户下载无扩展名的 `PageHarvest` 那个文件。
 | 解析出 0 条 | 平台改版，页面结构变了 | 提 issue |
 | 部分字段为空 | 该商品本身没这个信息 | 正常情况 |
 | 扩展图标点了没反应 | 页面还没加载完 | 等页面加载完再点 |
-| 网页版白屏 | CDN 被墙 | 用扩展，或本地起服务 |
+| 网页版白屏 | 网络拦截了 CDN | 换个网络，或改用扩展 |
 
 ---
 
@@ -118,38 +118,7 @@ Linux 用户下载无扩展名的 `PageHarvest` 那个文件。
 
 - **1688 搜索页只解析首屏**。滚动加载的后续内容不在结果里。
 - **京东搜索页不支持**，只支持详情页。
-- **平台改版会导致解析失效**。这是所有同类工具的常态维护成本，失效时表现为「解析出 0 条」。
-
----
-
-## 从源码构建
-
-```bash
-git clone https://github.com/w0odst0ck/PageHarvest.git
-cd PageHarvest
-
-# 扩展
-npm install
-npm run build:ext     # 产物在 apps/extension/dist/
-
-# 桌面版
-pip install flask openpyxl beautifulsoup4 pyinstaller
-pyinstaller build.spec
-
-# 测试
-npm test
-python -m pytest tests/ -q
-```
-
-**项目结构**
-
-```
-shared/           解析器唯一真源（三端共用）
-apps/extension/   浏览器扩展
-apps/web/         静态网页版
-src/              Python 应用（CLI / Flask）
-tools/            构建与同步脚本
-```
+- **平台改版会导致解析失效**，表现为「解析出 0 条」。遇到请提 issue。
 
 ---
 
