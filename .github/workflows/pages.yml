@@ -1,7 +1,14 @@
 # Deploy GitHub Pages
+#
+# 构建在 PR 阶段也跑，这样目录改动能不能正常发布，合并前就能看到；
+# 部署只在推 main 时执行 —— PR 不应该把未合并的内容发到线上。
+
+name: Pages
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
 
 permissions:
@@ -10,21 +17,71 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Upload Pages artifact
+
+      - name: 校验发布目录完整
+        run: |
+          set -eu
+          ROOT=apps/web
+          if [ ! -d "$ROOT" ]; then
+            echo "✖ 发布目录不存在：$ROOT"
+            exit 1
+          fi
+          if [ ! -f "$ROOT/index.html" ]; then
+            echo "✖ 缺少入口 index.html，Pages 会返回 404"
+            ls -la "$ROOT"
+            exit 1
+          fi
+
+          # 页面里引用的本地资源必须真实存在。
+          # 相对路径写错时 Pages 本身不会报错，只会静默 404，
+          # 只能靠这一步提前暴露。
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+
+          root = Path("apps/web")
+          missing = []
+
+          for page in root.glob("*.html"):
+              html = page.read_text(encoding="utf-8", errors="ignore")
+              for attr, url in re.findall(r'(src|href)="([^"]+)"', html):
+                  if url.startswith(("http://", "https://", "//", "data:", "#", "mailto:")):
+                      continue
+                  target = (page.parent / url.split("?")[0].split("#")[0]).resolve()
+                  if not target.exists():
+                      missing.append(f"{page.name} → {url}")
+
+          if missing:
+              print("✖ 引用了不存在的本地资源：")
+              for m in sorted(set(missing)):
+                  print("   ", m)
+              sys.exit(1)
+
+          print("✅ 静态资源引用完整")
+          PY
+
+      - name: 上传 Pages 产物
         uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/
-      - name: Deploy to GitHub Pages
+
+  deploy:
+    # 只在推 main 时部署；PR 只构建
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署到 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
