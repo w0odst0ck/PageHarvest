@@ -149,14 +149,16 @@ def run_detail_pipeline(html_files: list[Path], job: Job) -> DetailResult:
 
     csv_rows = []
 
-    from core.detail_parser import parse_detail as _parse_detail
+    # 经入口层拿解析器，与 CLI / Web 同一条路径。
+    # 直接 import core.detail_parser 会绕过 USE_JS_PARSER 开关。
+    from api.parser_entry import parse_detail as _parse_detail
 
     for html_path in html_files:
         html = html_path.read_text(encoding="utf-8", errors="replace")
         platform = job.detect_platform(html)
 
         try:
-            parsed = _parse_detail(html)
+            parsed = _parse_detail(html, platform)
             if parsed is None:
                 ws.append([html_path.name, platform, "", "", "", "", "", "", "", "", "解析失败"])
                 continue

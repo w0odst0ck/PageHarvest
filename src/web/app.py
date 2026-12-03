@@ -64,7 +64,7 @@ _TEMPLATES = _WEB_DIR / "templates"
 _STATIC = _WEB_DIR / "static"
 
 from api.engine import process_upload
-from core.detail_parser import parse_detail, detect_platform
+from api.parser_entry import parse_detail, detect_platform
 
 app = Flask(__name__,
     template_folder=str(_TEMPLATES),
@@ -236,7 +236,7 @@ def _run_detail(job_id: str, zip_bytes: bytes):
 
             html = html_path.read_text(encoding="utf-8", errors="replace")
             platform = detect_platform(html)
-            detail = parse_detail(html)
+            detail = parse_detail(html, platform)
 
             # 补充：从 _files/ 目录提取本地化图片
             # 仅当解析器本身未提取到主图时才启用，避免覆盖解析器的精确提取

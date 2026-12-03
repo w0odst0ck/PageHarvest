@@ -32,7 +32,10 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from api.engine import process_upload
-from core.detail_parser import parse_detail, detect_platform
+# 经入口层拿解析器：USE_JS_PARSER=1 时走 JS（三条线共用一份），
+# 失败按 JS_PARSER_FALLBACK 回落原生。直接 import core.detail_parser
+# 会绕过开关，CLI 与扩展/网页的行为就会不一致。
+from api.parser_entry import parse_detail, detect_platform
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -101,7 +104,7 @@ def process_detail(zip_bytes: bytes, images_output_dir: Path | None = None) -> d
     for i, html_path in enumerate(html_files):
         html = html_path.read_text(encoding="utf-8", errors="replace")
         platform = detect_platform(html)
-        detail = parse_detail(html)
+        detail = parse_detail(html, platform)
 
         if detail:
             # _files/ 目录补充图片（浏览器保存页面的静态资源目录）
