@@ -2,11 +2,12 @@
  * 扩展后台：注入解析器、接收面板请求
  *
  * 解析必须在页面上下文里做 —— service worker 没有 DOMParser，
- * 而 phcore 的解析器依赖它。
+ * 而共享层的解析器依赖它。
  */
 
 const INJECT_FILES = [
   'shared/dispatch-core.js',
+  'shared/mapping.js',
   'shared/parsers/zkh/index.js',
   'shared/parsers/alibaba/index.js',
   'shared/parsers/jingdong/index.js',

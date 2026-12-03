@@ -1,7 +1,7 @@
 /**
  * 页内解析器
  *
- * 这个文件连同 phcore 的解析器一起被 chrome.scripting.executeScript 注入到
+ * 这个文件连同 shared 的解析器一起被 chrome.scripting.executeScript 注入到
  * 目标页面里执行 —— service worker 没有 DOMParser，必须借页面的 DOM 环境。
  *
  * 注入顺序由 background.js 保证：dispatch-core → 三个解析器 → 本文件。
@@ -13,7 +13,7 @@
   if (!core) return { ok: false, error: '调度层未加载' };
 
   // 解析器是 const 词法绑定，本身不挂 globalThis；所以每个解析器脚本
-  // 末尾都显式挂了一次（见 phcore/parsers/*/index.js 结尾）。
+  // 末尾都显式挂了一次（见 shared/parsers/*/index.js 结尾）。
   // 这里直接按名取即可，不需要 eval。
   function getParser(platform) {
     const entry = core.REGISTRY[platform];
@@ -53,7 +53,15 @@
     if (!detail) {
       return { ok: false, platform, pageType, error: `详情页解析失败：${reason}` };
     }
-    return { ok: true, platform, pageType, data: [detail] };
+
+    // 三个平台的字段名不一致：1688 用 spec，京东用 model。
+    // 不归一会导致导出 Excel 时表头不同、同一批数据对不上。
+    const mapping = globalThis.__PHMapping;
+    const unified = mapping
+      ? mapping.toUnifiedDetail(detail, platform, location.href || '')
+      : detail;
+
+    return { ok: true, platform, pageType, data: [unified] };
   } catch (error) {
     return { ok: false, platform, pageType, error: error instanceof Error ? error.message : String(error) };
   }

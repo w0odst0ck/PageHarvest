@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PageHarvest",
   "description": "在商品页面直接解析成表格，导出 Excel。数据不离开浏览器。",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "permissions": [
     "activeTab",
     "scripting",

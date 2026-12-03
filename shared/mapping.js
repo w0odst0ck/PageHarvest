@@ -108,8 +108,11 @@ function toUnifiedDetail(detail, platform, sourceUrl) {
 
   out.title = asString(src.title);
   out.brand = asString(src.brand);
-  out.spec = asString(src.model);
-  out.product_code = asString(src.sku_code);
+  // 三个平台的字段名不一致：1688 输出 spec，京东输出 model。
+  // 只读 model 会把 1688 的型号丢掉；只读 spec 会丢京东的。
+  // 优先用已经叫 spec 的，没有才回退到 model。
+  out.spec = asString(src.spec) || asString(src.model);
+  out.product_code = asString(src.product_code) || asString(src.sku_code);
 
   out.price_min = asNumber(src.price_min);
   out.price_max = asNumber(src.price_max);
@@ -284,7 +287,7 @@ function toUnifiedProducts(items, platform) {
   return asArray(items).map((item) => toUnifiedProduct(item, platform));
 }
 
-module.exports = {
+const api = {
   UNIFIED_DETAIL_FIELDS,
   UNIFIED_PRODUCT_FIELDS,
   DETAIL_FIELD_MAP,
@@ -292,3 +295,11 @@ module.exports = {
   toUnifiedProduct,
   toUnifiedProducts,
 };
+
+// 双格式导出：Node 走 module.exports，浏览器挂 __PHMapping。
+// 扩展要归一字段名，否则三平台导出的表头不一致。
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = api;
+} else {
+  globalThis.__PHMapping = api;
+}

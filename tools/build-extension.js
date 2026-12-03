@@ -21,6 +21,7 @@ const COPIES = [
   // [源, 目标]（目标相对 dist）
   ['apps/extension/public', '.'], // manifest / popup / background / lib
   ['shared/dispatch-core.js', 'shared/dispatch-core.js'],
+  ['shared/mapping.js', 'shared/mapping.js'],
   ['shared/parsers/zkh/index.js', 'shared/parsers/zkh/index.js'],
   ['shared/parsers/alibaba/index.js', 'shared/parsers/alibaba/index.js'],
   ['shared/parsers/jingdong/index.js', 'shared/parsers/jingdong/index.js'],
@@ -55,6 +56,7 @@ function verify() {
     'background.js',
     'lib/xlsx.full.min.js',
     'shared/dispatch-core.js',
+    'shared/mapping.js',
     'shared/parsers/zkh/index.js',
     'shared/parsers/alibaba/index.js',
     'shared/parsers/jingdong/index.js',

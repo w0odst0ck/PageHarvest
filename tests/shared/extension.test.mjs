@@ -22,6 +22,7 @@ const ROOT = join(HERE, '..', '..');
 const DIST = join(ROOT, 'apps/extension/dist');
 const INJECT = [
   'shared/dispatch-core.js',
+  'shared/mapping.js',
   'shared/parsers/zkh/index.js',
   'shared/parsers/alibaba/index.js',
   'shared/parsers/jingdong/index.js',
@@ -73,7 +74,8 @@ test('注入后三个解析器都挂在全局', () => {
   win.globalThis.location = win.location;
   win.globalThis.DOMParser = win.DOMParser;
 
-  for (const rel of INJECT.slice(0, 4)) {
+  // 只注入解析器相关文件，不注入 parser.js 本身
+  for (const rel of INJECT.filter((f) => f !== 'injected/parser.js')) {
     win.eval(readFileSync(join(DIST, rel), 'utf8'));
   }
 
@@ -165,4 +167,23 @@ test('网页版解析器与真源逐字节一致', () => {
     readFileSync(join(ROOT, 'shared/dispatch-core.js'), 'utf8'),
     'dispatch-core 与真源不一致，跑 node sync-site-parsers.js',
   );
+});
+
+test('详情页字段名归一：京东 model → spec，1688 的 spec 不丢', () => {
+  // 三个平台输出字段名不一致：1688 用 spec，京东用 model。
+  // 不归一时导出 Excel 的表头会对不上；只读 model 会把 1688 的型号丢掉。
+  const cases = [
+    ['1688', join(FIXTURES, 'test_detail.html'), 'https://detail.1688.com/offer/1.html', 'JM-2024-001'],
+    ['京东', join(FIXTURES, 'test_jd_detail.html'), 'https://item.jd.com/100012345678.html', 'HHLAZ6060'],
+  ];
+
+  for (const [label, file, url, expectedSpec] of cases) {
+    const r = inject(file, url);
+    assert.equal(r.ok, true, `${label}: ${r.error}`);
+    assert.equal(r.pageType, 'detail');
+
+    const d = r.data[0];
+    assert.equal(d.spec, expectedSpec, `${label} 的型号应归一到 spec`);
+    assert.ok(!('model' in d), `${label} 不应残留 model 字段`);
+  }
 });
