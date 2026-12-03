@@ -116,7 +116,11 @@ async function run() {
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) return render({ ok: false, error: '没有活动标签页' });
+    // tab.id 不需要 tabs 权限（那个权限只管 url / title 这类敏感字段）。
+    // 这里判断一下只是为了在没有活动标签时给出可读的提示。
+    if (typeof tab?.id !== 'number') {
+      return render({ ok: false, error: '没有活动标签页' });
+    }
 
     const result = await chrome.runtime.sendMessage({ type: 'ph:parse', tabId: tab.id });
     render(result);

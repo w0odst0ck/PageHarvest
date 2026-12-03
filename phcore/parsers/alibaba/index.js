@@ -135,7 +135,9 @@ const AlibabaParser = (() => {
     // 用标准格式拼一个，比留空有用。
     const linkEl = card.querySelector('a[href*="detail.1688.com/offer/"]') || card.querySelector('a[href*="offer/"]');
     p.link = attr(linkEl, 'href') || '';
-    if (!p.link && p.product_id) {
+    if (!p.link && /^\d+$/.test(p.product_id)) {
+      // 只有纯数字 ID 才能拼出有效详情页。广告位的 expose-id 可能是
+      // "mx6stwpx-p64o44mmg" 这种字符串，拼出来是死链，不如留空。
       p.link = `https://detail.1688.com/offer/${p.product_id}.html`;
     }
 
@@ -238,7 +240,9 @@ const AlibabaParser = (() => {
           // 单张卡片出错不影响其余
         }
       }
-      return results;
+      // 有结果才返回。全是广告或结构全坏时不能直接返回空 ——
+      // 继续往下试旧版选择器，否则会退化成「一页 0 条」而不再兜底。
+      if (results.length > 0) return results;
     }
 
     // 退回旧版结构
