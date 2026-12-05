@@ -28,6 +28,28 @@ const COPIES = [
   ['apps/extension/src/parser.js', 'injected/parser.js'],
 ];
 
+/** 需要包一层 IIFE 的文件（注入到页面，可能被执行多次） */
+const WRAP_AS_IIFE = [
+  'shared/dispatch-core.js',
+  'shared/mapping.js',
+  'shared/parsers/zkh/index.js',
+  'shared/parsers/alibaba/index.js',
+  'shared/parsers/jingdong/index.js',
+];
+
+/**
+ * 注入类脚本必须包在函数作用域里。
+ *
+ * 这些文件在顶层用 const 声明（const REGISTRY、const ZKHParser...）。
+ * executeScript 每次点扩展都会重新注入，第二次执行时同名 const 已存在，
+ * 整个文件抛 SyntaxError，一行都不会跑 —— 表现为「点了扩展没反应」。
+ *
+ * 包进 IIFE 后 const 变成函数作用域，重复执行互不干扰。
+ */
+function wrapForInjection(source) {
+  return `(function () {\n${source}\n})();\n`;
+}
+
 function build() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
@@ -39,7 +61,12 @@ function build() {
     }
     const absTo = join(OUT, to);
     mkdirSync(dirname(absTo), { recursive: true });
-    cpSync(absFrom, absTo, { recursive: true });
+
+    if (WRAP_AS_IIFE.includes(from)) {
+      writeFileSync(absTo, wrapForInjection(readFileSync(absFrom, 'utf8')));
+    } else {
+      cpSync(absFrom, absTo, { recursive: true });
+    }
   }
 
   verify();

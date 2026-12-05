@@ -187,3 +187,27 @@ test('详情页字段名归一：京东 model → spec，1688 的 spec 不丢', 
     assert.ok(!('model' in d), `${label} 不应残留 model 字段`);
   }
 });
+
+test('重复注入不报错（用户会反复点扩展图标）', () => {
+  // 注入的脚本在顶层用 const 声明（const REGISTRY、const ZKHParser…）。
+  // executeScript 每次点扩展都会重新注入，第二次执行时同名 const 已存在，
+  // 整个文件抛 SyntaxError，一行都不跑 —— 表现为「点了扩展没反应」。
+  //
+  // 构建时把注入文件包进 IIFE，const 变成函数作用域，重复执行互不干扰。
+  const dom = new JSDOM('<html><body><h1>t</h1></body></html>', { url: 'https://example.com/' });
+  const win = dom.window;
+  win.globalThis.document = win.document;
+  win.globalThis.location = win.location;
+  win.globalThis.DOMParser = win.DOMParser;
+
+  const files = INJECT.filter((f) => f !== 'injected/parser.js');
+
+  for (let round = 1; round <= 3; round += 1) {
+    assert.doesNotThrow(() => {
+      for (const rel of files) win.eval(readFileSync(join(DIST, rel), 'utf8'));
+    }, `第 ${round} 次注入不应抛错`);
+  }
+
+  assert.equal(win.eval('typeof __PHCore'), 'object');
+  assert.equal(win.eval('typeof ZKHParser'), 'object');
+});
