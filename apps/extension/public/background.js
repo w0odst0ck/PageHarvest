@@ -24,7 +24,22 @@ async function parseTab(tabId) {
   });
 
   const first = results[0];
-  return first?.result || { ok: false, error: '注入未返回结果' };
+
+  // 注入后 parser.js 会同步返回结果对象；若为空说明脚本没执行成功
+  if (!first?.result) {
+    return {
+      ok: false,
+      error: '注入未返回结果',
+      diag: {
+        injectedFiles: INJECT_FILES.length,
+        results: results.length,
+        frameId: first?.frameId,
+        // 注入出错时 Chrome 会把错误放在这里
+        injectionError: first?.error?.message || null,
+      },
+    };
+  }
+  return first.result;
 }
 
 const RESTRICTED = /^(chrome|edge|about|devtools|chrome-extension):/i;

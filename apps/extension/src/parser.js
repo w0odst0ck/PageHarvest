@@ -9,8 +9,19 @@
  */
 
 (() => {
+  // 诊断信息随结果一起返回，失败时 popup 能显示卡在哪一步
+  const diag = {};
+
   const core = globalThis.__PHCore;
-  if (!core) return { ok: false, error: '调度层未加载' };
+  if (!core) {
+    return { ok: false, error: '调度层未加载', diag: { step: 'core', globals: {
+      dispatchCore: typeof globalThis.__PHCore,
+      mapping: typeof globalThis.__PHMapping,
+      zkh: typeof globalThis.ZKHParser,
+      alibaba: typeof globalThis.AlibabaParser,
+      jingdong: typeof globalThis.JDParser,
+    } } };
+  }
 
   // 解析器是 const 词法绑定，本身不挂 globalThis；所以每个解析器脚本
   // 末尾都显式挂了一次（见 shared/parsers/*/index.js 结尾）。
@@ -24,20 +35,26 @@
   const dispatch = core.createDispatch(getParser);
 
   const html = document.documentElement ? document.documentElement.outerHTML : '';
-  if (!html) return { ok: false, error: '页面内容为空' };
+  diag.htmlLength = html.length;
+  if (!html) return { ok: false, error: '页面内容为空', diag };
 
-  const platform =
-    dispatch.detectPlatform(html) || dispatch.platformFromUrl(location.href || '');
+  const byHtml = dispatch.detectPlatform(html);
+  const byUrl = dispatch.platformFromUrl(location.href || '');
+  const platform = byHtml || byUrl;
+  diag.detectByHtml = byHtml;
+  diag.detectByUrl = byUrl;
   if (!platform) {
-    return { ok: false, error: '当前页面不是支持的平台（震坤行 / 1688 / 京东）' };
+    return { ok: false, error: '当前页面不是支持的平台（震坤行 / 1688 / 京东）', diag };
   }
 
   const parser = getParser(platform);
-  if (!parser) return { ok: false, platform, error: `解析器未加载：${platform}` };
+  diag.parserLoaded = !!parser;
+  if (!parser) return { ok: false, platform, error: `解析器未加载：${platform}`, diag };
 
   const pageType = dispatch.detectPageType(html, platform);
+  diag.pageType = pageType;
   if (!pageType) {
-    return { ok: false, platform, error: '无法判断页面类型（搜索页还是详情页）' };
+    return { ok: false, platform, error: '无法判断页面类型（搜索页还是详情页）', diag };
   }
 
   try {
@@ -51,7 +68,25 @@
 
     const { detail, reason } = dispatch.parseDetailSafe(platform, html);
     if (!detail) {
-      return { ok: false, platform, pageType, error: `详情页解析失败：${reason}` };
+      // 诊断：把原始解析结果的关键字段带出来，
+      // 才能判断是「解析不出东西」还是「被可信度检查拒了」
+      let raw = null;
+      try {
+        const r = parser.parseDetail(html) || {};
+        raw = {
+          title: (r.title || '').slice(0, 40),
+          price_min: r.price_min,
+          shop_name: r.shop_name,
+          product_id: r.product_id,
+          images: (r.main_images || []).length,
+          attrs: Object.keys(r.attributes || {}).length,
+          skus: (r.sku_variants || []).length,
+        };
+      } catch (e) {
+        raw = { error: e.message };
+      }
+      diag.rawParse = raw;
+      return { ok: false, platform, pageType, error: `详情页解析失败：${reason}`, diag };
     }
 
     // 三个平台的字段名不一致：1688 用 spec，京东用 model。

@@ -99,3 +99,4 @@ _scratch/
 /.guard.md
 /reasonix.toml
 /src/web/static/img/
+.debug/

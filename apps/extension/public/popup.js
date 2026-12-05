@@ -103,6 +103,18 @@ function render(result) {
     el.export.disabled = true;
     el.reload.disabled = false;
     el.meta.textContent = result?.platform ? PLATFORM_CN[result.platform] || result.platform : '';
+
+    // 把诊断信息显示出来。看不到真实页面，只能靠这些字段定位：
+    // 是哪一步失败、页面实际解析出了什么。
+    if (result?.diag) {
+      el.hint.textContent = '';
+      el.hint.style.whiteSpace = 'pre-wrap';
+      el.hint.style.textAlign = 'left';
+      el.hint.style.fontSize = '11px';
+      el.hint.style.maxHeight = '220px';
+      el.hint.style.overflow = 'auto';
+      el.hint.textContent = JSON.stringify(result.diag, null, 1);
+    }
     return;
   }
 
