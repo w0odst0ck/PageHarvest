@@ -90,7 +90,7 @@ const JDParser = (() => {
     const doc = new DOMParser().parseFromString(safeHtml, 'text/html');
 
     // ── 1. product_id ──
-    detail.product_id = extractProductId(html);
+    detail.product_id = extractProductId(html, doc);
 
     // ── 2. title ──
     detail.title = extractTitle(html, doc);
@@ -363,7 +363,16 @@ const JDParser = (() => {
   //  字段提取函数
   // ══════════════════════════════════════════════════════════
 
-  function extractProductId(html) {
+  function extractProductId(html, doc) {
+    // 实时页面 URL 是最可靠的来源：item.jd.com/<sku>.html
+    // 新版页面 React 渲染后，HTML 和 pageConfig 里都不带 sku 了。
+    try {
+      if (typeof location !== 'undefined' && location.href) {
+        const um = location.href.match(/item\.jd\.com\/(\d+)/);
+        if (um) return um[1];
+      }
+    } catch (e) { /* Node 环境没有 location */ }
+
     // window.pageConfig
     let m = html.match(/window\.pageConfig\s*=\s*({.*?"product"\s*:\s*{.*?});/);
     if (m) {
@@ -372,12 +381,31 @@ const JDParser = (() => {
         if (config.product && config.product.sku) return config.product.sku;
       } catch (e) { /* ignore */ }
     }
+
+    // 新版页面是 React 渲染，上面这些标记都不在 HTML 里了。
+    // 页面 URL 和 DOM 属性才是可靠来源。
+    if (doc) {
+      // 页面里通常有 data-sku 或链接里带商品 ID
+      const el = doc.querySelector('[data-sku]');
+      if (el) {
+        const v = el.getAttribute('data-sku');
+        if (/^\d{6,}$/.test(v)) return v;
+      }
+      const link = doc.querySelector('a[href*="item.jd.com/"]');
+      if (link) {
+        const lm = (link.getAttribute('href') || '').match(/item\.jd\.com\/(\d+)/);
+        if (lm) return lm[1];
+      }
+    }
+
     // "sku":"12345"
     m = html.match(/"sku"\s*:\s*"(\d+)"/);
     if (m) return m[1];
-    // item.jd.com/12345
+
+    // item.jd.com/12345（实时页面 HTML 里一般没有，离线快照有）
     m = html.match(/item\.jd\.com\/(\d+)/);
     if (m) return m[1];
+
     return '';
   }
 
@@ -546,20 +574,38 @@ const JDParser = (() => {
     const seen = new Set();
     const images = [];
 
-    // 新版详情页主图：class 含 pc-__image_main__，父级是
-    // continuous-product--image。先收这个，避免把页面 logo、
-    // 二维码、推荐位缩略图混进来。
+    // 新版详情页主图在 pcpubliccms 图床，同一张图有多种规格：
+    //   s228x228_  缩略图（列表用）
+    //   s1440x1440 大图（主图区用）
+    // 统一转成 s1440x1440，并去重（同一张图可能多次出现）。
+    //
+    // 排除 recommend-goods 和 continuous-product 里的推荐位图，
+    // 那些是「猜你喜欢」，不是商品自己的图。
+    const pcRe = /https?:\/\/img\d+\.360buyimg\.com\/pcpubliccms\/[^"\s'\\]+/gi;
+    let m;
+    const mainImgs = [];
+    while ((m = pcRe.exec(html)) !== null) {
+      let url = m[0].replace(/\/s\d+x\d+_/g, '/s1440x1440_');
+      // 同一张图可能从不同 CDN 域名出现（img10 / img13），
+      // 按 jfs 路径去重，不按完整 URL。
+      const jfsKey = (url.match(/jfs\/[^"\s]+/) || [url])[0];
+      if (seen.has(jfsKey)) continue;
+      seen.add(jfsKey);
+      mainImgs.push(url);
+    }
+    if (mainImgs.length > 0) return mainImgs;
+
+    // 老版页面：pc-__image_main__ 里直接是 n0/n1 原图
     const mainImgRe = /<img[^>]*class="[^"]*pc-__image_main__[^"]*"[^>]*src="(https?:\/\/[^"]+)"/gi;
     let mainMatch;
-    const mainImgs = [];
     while ((mainMatch = mainImgRe.exec(html)) !== null) {
       const url = mainMatch[1];
       if (!url.startsWith('data:') && !seen.has(url)) {
         seen.add(url);
-        mainImgs.push(url);
+        images.push(url);
       }
     }
-    if (mainImgs.length > 0) return mainImgs;
+    if (images.length > 0) return images;
 
     /**
      * 判断是否为京东商品图 CDN 路径（排除 UI 图标）

@@ -67,6 +67,13 @@
     }
 
     const { detail, reason } = dispatch.parseDetailSafe(platform, html);
+
+    // 京东新版页面是 React 渲染，HTML 里没有商品 ID 的痕迹，
+    // 但页面 URL 本身就是来源（item.jd.com/<sku>.html）。
+    if (detail && !detail.product_id && platform === 'jingdong') {
+      const m = (location.href || '').match(/item\.jd\.com\/(\d+)/);
+      if (m) detail.product_id = m[1];
+    }
     if (!detail) {
       // 诊断：把原始解析结果的关键字段带出来，
       // 才能判断是「解析不出东西」还是「被可信度检查拒了」
