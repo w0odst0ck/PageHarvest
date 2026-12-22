@@ -544,6 +544,8 @@ def download(job_id: str, fmt: str):
         import io as io_module
         import requests as req_lib
         import base64
+        import re
+        from urllib.parse import urljoin
         buf = io_module.BytesIO()
         total_dl = 0
         failed_dl = 0
@@ -588,19 +590,46 @@ def download(job_id: str, fmt: str):
                             if e in url.lower():
                                 ext = e
                                 break
-                        resp = req_lib.get(url, timeout=15, headers={
+                        # Fetch without automatic redirects and validate every
+                        # hop so a public URL cannot bounce to an internal host.
+                        current_url = url
+                        resp = None
+                        redirect_error = None
+                        headers = {
                             "User-Agent": ua_for_download(),
                             "Referer": "https://detail.1688.com/",
-                        })
-                        if resp.status_code == 429:
-                            penalize("image-download")
-                        if resp.status_code == 200:
+                        }
+                        for _hop in range(4):  # initial request + at most 3 redirects
+                            resp = req_lib.get(current_url, timeout=15, headers=headers,
+                                               allow_redirects=False)
+                            if resp.status_code == 429:
+                                penalize("image-download")
+                            if resp.status_code not in (301, 302, 303, 307, 308):
+                                break
+                            location = resp.headers.get("Location")
+                            if not location:
+                                break
+                            next_url = urljoin(current_url, location)
+                            ok, reason = guard_url(next_url)
+                            if not ok:
+                                redirect_error = f"{next_url}\n{reason}"
+                                resp = None
+                                break
+                            current_url = next_url
+                        else:
+                            redirect_error = f"{current_url}\ntoo many redirects"
+                            resp = None
+
+                        if redirect_error is not None:
+                            zf.writestr(f"{safe_title}/{idx+1:02d}.txt", redirect_error)
+                            failed_dl += 1
+                        elif resp.status_code == 200:
                             fname = f"{safe_title}/{idx+1:02d}{ext}"
                             zf.writestr(fname, resp.content)
                             total_dl += 1
                         else:
                             # URL 回退
-                            zf.writestr(f"{safe_title}/{idx+1:02d}.txt", url)
+                            zf.writestr(f"{safe_title}/{idx+1:02d}.txt", current_url)
                             failed_dl += 1
                     except Exception:
                         zf.writestr(f"{safe_title}/{idx+1:02d}.txt", url)

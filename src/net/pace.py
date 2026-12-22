@@ -17,6 +17,8 @@ except Exception:
 _lock = threading.Lock()
 _throttle = None
 _initialized = False
+_disabled = False
+_init_error = None
 
 
 def _memory_path() -> Path:
@@ -26,30 +28,34 @@ def _memory_path() -> Path:
 
 def _get_throttle():
     """Create and return the process-wide throttle, or None when unavailable."""
-    global _throttle, _initialized
-    if _initialized:
+    global _throttle, _initialized, _disabled, _init_error
+    # Fast path: both flags are only published after successful init, and
+    # attribute assignment is atomic under CPython.
+    if _initialized or _disabled:
         return _throttle
     with _lock:
-        if _initialized:
+        if _initialized or _disabled:
             return _throttle
         if Throttle is None:
-            _initialized = True
+            _disabled = True
             return None
         try:
             throttle = Throttle(min_interval=1.0, jitter=0.3)
-        except Exception:
-            logger.warning("failed to create throttle", exc_info=True)
-            _initialized = True
-            return None
-        path = _memory_path()
-        try:
+            path = _memory_path()
             path.parent.mkdir(parents=True, exist_ok=True)
             attach_memory(throttle, AntiblockMemory(str(path)))
-        except Exception:
-            logger.warning("failed to attach throttle memory", exc_info=True)
-        _throttle = throttle
-        _initialized = True
-        return _throttle
+        except Exception as exc:
+            # Degrade permanently and warn once instead of retrying every request.
+            _init_error = exc
+            _disabled = True
+            logger.warning("failed to initialize throttle; pacing disabled", exc_info=True)
+            return None
+        else:
+            # Publish the instance before the flag so the fast path never
+            # observes _initialized with a None throttle.
+            _throttle = throttle
+            _initialized = True
+            return _throttle
 
 
 def pace_download(key: str = "image-download") -> None:
