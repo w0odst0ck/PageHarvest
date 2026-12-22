@@ -2,7 +2,7 @@
 京东适配器（搜索页 + 详情页）
 """
 
-import os, requests, time, logging
+import os, requests, logging
 from typing import Optional
 from urllib.parse import quote
 
@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 from core.schema import UnifiedProduct, UnifiedDetail
 from platforms.base import PlatformAdapter
 from core.registry import register
+from net.pace import pace_collect
+from net.ua import ua_for_download
 from .search_parser import parse_search_html, raw_to_unified
 from .detail_parser import parse_detail as parse_jd_detail, to_unified_detail
 
@@ -50,10 +52,9 @@ class JDAdapter(PlatformAdapter):
         正确方式：浏览器打开 search.jd.com/Search?keyword=xxx →
                   滚动到商品显示完毕 → 右键另存为 HTML（渲染后完整的）
         """
+        pace_collect("jd.com")
         headers = {
-            'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                           'AppleWebKit/537.36 (KHTML, like Gecko) '
-                           'Chrome/120.0.0.0 Safari/537.36'),
+            'User-Agent': ua_for_download(),
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         }
         resp = requests.get(self.search_url(keyword, page), headers=headers, timeout=30)
@@ -70,10 +71,9 @@ class JDAdapter(PlatformAdapter):
         正确方式：浏览器打开 item.jd.com/{product_id}.html →
                   等待页面完全加载 → 右键另存为 HTML
         """
+        pace_collect("jd.com")
         headers = {
-            'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                           'AppleWebKit/537.36 (KHTML, like Gecko) '
-                           'Chrome/120.0.0.0 Safari/537.36'),
+            'User-Agent': ua_for_download(),
         }
         resp = requests.get(self.product_url(product_id), headers=headers, timeout=30)
         resp.encoding = 'utf-8'

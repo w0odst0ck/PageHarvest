@@ -14,7 +14,7 @@ if str(_SRC) not in sys.path:
 
 import net.guard as guard_module
 from net.guard import guard_url
-from net.pace import pace_download, penalize, reward
+from net.pace import diagnose_html, pace_collect, pace_download, penalize, reward
 from net.ua import ua_for_download
 
 
@@ -78,6 +78,26 @@ class PaceTest(unittest.TestCase):
     def test_penalize_and_reward(self):
         penalize("unit-test-key")
         reward("unit-test-key")
+
+    def test_pace_collect_twice(self):
+        started = time.monotonic()
+        pace_collect("unit-test-collect-key")
+        pace_collect("unit-test-collect-key")
+        elapsed = time.monotonic() - started
+        if _bf_available():
+            self.assertGreaterEqual(elapsed, 0.5)
+
+    def test_diagnose_html_normal_path(self):
+        html = '<html><body>正常内容足够长</body></html>'.ljust(20000, 'x')
+        verdict = diagnose_html(html)
+        if verdict is None:
+            self.skipTest("briefnexus diagnose unavailable")
+        self.assertIsInstance(verdict, dict)
+        self.assertTrue({
+            "layer", "reason", "retryable", "suggestion", "evidence",
+        }.issubset(verdict))
+        self.assertEqual(verdict["layer"], "none")
+        self.assertIsInstance(verdict["evidence"], dict)
 
 
 class UserAgentTest(unittest.TestCase):

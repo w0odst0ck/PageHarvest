@@ -3,13 +3,21 @@
 将采集 → 解析 → 存储编排为完整管线，支持单平台和多平台。
 """
 
-import os, time, csv
+import os, csv
 from typing import Optional
 from collections import Counter
 
 from core.registry import get_platform, list_platforms
 from core.schema import UnifiedProduct, AnalysisReport
 from core.storage import product_csv_path, save_products_csv, save_report
+from net.pace import pace_collect
+
+
+_PLATFORM_PACE_KEYS = {
+    "1688": "alibaba.com",
+    "京东": "jd.com",
+    "震坤行": "zkh.com",
+}
 
 
 class SearchPipeline:
@@ -131,7 +139,7 @@ class DetailPipeline:
                     print("解析失败")
             except Exception as e:
                 print(f"✗ {e}")
-            time.sleep(1)
+            pace_collect(_PLATFORM_PACE_KEYS.get(self.platform, "collect"))
 
         if results:
             csv_path = detail_csv_path(self.data_dir, self.platform, keyword)

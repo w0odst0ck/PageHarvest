@@ -3,13 +3,15 @@
 封装原有的采集逻辑，提供统一的 PlatformAdapter 接口。
 """
 
-import os, requests, time, csv
+import os, requests, csv
 from typing import Optional
 from urllib.parse import quote
 
 from core.schema import UnifiedProduct, UnifiedDetail
 from platforms.base import PlatformAdapter
 from core.registry import register
+from net.pace import pace_collect
+from net.ua import ua_for_download
 from .search_parser import parse_html_to_raw, raw_to_unified
 
 
@@ -42,30 +44,26 @@ class AlibabaAdapter(PlatformAdapter):
         实际项目中由油猴脚本完成，这里提供 requests 后备方案。
         """
         url = self.search_url(keyword, page)
+        pace_collect("alibaba.com")
         headers = {
-            'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                           'AppleWebKit/537.36 (KHTML, like Gecko) '
-                           'Chrome/120.0.0.0 Safari/537.36'),
+            'User-Agent': ua_for_download(),
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
             'Cookie': '',  # 需要登录态时填写
         }
         resp = requests.get(url, headers=headers, timeout=30)
         resp.encoding = 'gbk'
-        time.sleep(1)  # 合理延迟
         return resp.text
 
     def collect_detail(self, product_id: str) -> str:
         """采集1688详情页HTML"""
         url = self.product_url(product_id)
+        pace_collect("alibaba.com")
         headers = {
-            'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                           'AppleWebKit/537.36 (KHTML, like Gecko) '
-                           'Chrome/120.0.0.0 Safari/537.36'),
+            'User-Agent': ua_for_download(),
         }
         resp = requests.get(url, headers=headers, timeout=30)
         resp.encoding = 'gbk'
-        time.sleep(1)
         return resp.text
 
     # ── 解析 ──

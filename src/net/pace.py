@@ -20,6 +20,10 @@ _initialized = False
 _disabled = False
 _init_error = None
 
+_diagnose_impl = None
+_diagnose_checked = False
+_diagnose_warned = False
+
 
 def _memory_path() -> Path:
     """Return the persisted throttle state path under the project data directory."""
@@ -63,6 +67,68 @@ def pace_download(key: str = "image-download") -> None:
     throttle = _get_throttle()
     if throttle is not None:
         throttle.wait(key)
+
+
+def pace_collect(key: str = "collect") -> None:
+    """Wait for the throttle slot associated with a collection key."""
+    throttle = _get_throttle()
+    if throttle is not None:
+        throttle.wait(key)
+
+
+def _load_diagnose():
+    """Lazily import the briefnexus HTML diagnoser; warn once on failure."""
+    global _diagnose_impl, _diagnose_checked, _diagnose_warned
+    if not _diagnose_checked:
+        with _lock:
+            if not _diagnose_checked:
+                try:
+                    from briefnexus.antiblock.diagnose import diagnose_html as impl
+                except Exception:
+                    _diagnose_impl = None
+                    if not _diagnose_warned:
+                        _diagnose_warned = True
+                        logger.warning(
+                            "briefnexus diagnose unavailable: HTML diagnostics disabled",
+                            exc_info=True,
+                        )
+                else:
+                    _diagnose_impl = impl
+                _diagnose_checked = True
+    return _diagnose_impl
+
+
+def diagnose_html(html: str, status: int = 200) -> dict | None:
+    """Diagnose a fetched HTML page, returning a plain dict or None.
+
+    Callers keep their own detection logic: None means the diagnosis is
+    unavailable or failed, so the caller should fall back to its old checks.
+    """
+    global _diagnose_warned
+    impl = _load_diagnose()
+    if impl is None:
+        return None
+    try:
+        verdict = impl(html, status=status)
+        layer = getattr(verdict, "layer", None)
+        return {
+            "layer": getattr(layer, "value", layer),
+            "reason": getattr(verdict, "reason", ""),
+            "retryable": getattr(verdict, "retryable", False),
+            "suggestion": getattr(verdict, "suggestion", ""),
+            "evidence": dict(getattr(verdict, "evidence", None) or {}),
+        }
+    except Exception:
+        with _lock:
+            should_warn = not _diagnose_warned
+            if should_warn:
+                _diagnose_warned = True
+        if should_warn:
+            logger.warning(
+                "failed to diagnose HTML; falling back to caller logic",
+                exc_info=True,
+            )
+        return None
 
 
 def penalize(key: str) -> None:

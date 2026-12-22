@@ -1,6 +1,7 @@
 """
 震坤行 (zkh.com) 平台适配器
 """
+import logging
 import re
 import urllib.request
 from typing import Optional
@@ -8,8 +9,12 @@ from urllib.parse import quote
 
 from core.schema import UnifiedProduct, UnifiedDetail
 from core.registry import register
+from net.pace import pace_collect, diagnose_html
+from net.ua import ua_for_download
 from platforms.base import PlatformAdapter
 from .search_parser import parse_search_html, raw_to_unified
+
+logger = logging.getLogger(__name__)
 
 
 @register("震坤行")
@@ -34,12 +39,11 @@ class ZhenKunHangAdapter(PlatformAdapter):
 
     def collect_search(self, keyword: str, page: int = 1) -> str:
         url = self.search_url(keyword, page)
+        pace_collect("zkh.com")
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                              "AppleWebKit/537.36 (KHTML, like Gecko) "
-                              "Chrome/120.0.0.0 Safari/537.36",
+                "User-Agent": ua_for_download(),
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             }
@@ -57,12 +61,11 @@ class ZhenKunHangAdapter(PlatformAdapter):
             python -m platforms.zkh.collect_detail {product_id}
         """
         url = self.product_url(product_id)
+        pace_collect("zkh.com")
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                              "AppleWebKit/537.36 (KHTML, like Gecko) "
-                              "Chrome/120.0.0.0 Safari/537.36",
+                "User-Agent": ua_for_download(),
             }
         )
         with urllib.request.urlopen(req) as resp:
@@ -74,7 +77,21 @@ class ZhenKunHangAdapter(PlatformAdapter):
         # 检测 WAF 拦截
         if 'aliyun_waf' in html or len(html) < 20000:
             # WAF 页面或内容过短，无法解析
+            verdict = diagnose_html(html)
+            if verdict is not None:
+                logger.warning(
+                    "ZKH search blocked: layer=%s reason=%s",
+                    verdict["layer"], verdict["reason"],
+                )
+            else:
+                logger.warning("ZKH search blocked: HTML diagnosis unavailable")
             return []
+        verdict = diagnose_html(html)
+        if verdict is not None and verdict["layer"] != "none" and not verdict["retryable"]:
+            logger.warning(
+                "ZKH search diagnosis: layer=%s reason=%s",
+                verdict["layer"], verdict["reason"],
+            )
         return raw_to_unified(parse_search_html(html, keyword))
 
     def parse_detail(self, html: str) -> Optional[UnifiedDetail]:

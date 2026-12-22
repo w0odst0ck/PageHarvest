@@ -6,9 +6,10 @@ import csv
 import os
 import sys
 import re
-import time
 from collections import Counter
 from urllib.parse import quote
+
+from net.pace import pace_collect
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -63,16 +64,16 @@ def do_search(driver, keywords):
 
     # 用JavaScript清空和赋值，避免clear()报错
     driver.execute_script("arguments[0].value = '';", search_box)
-    time.sleep(0.5)
+    pace_collect("alibaba.com")  # was: sleep(0.5)
     driver.execute_script(f"arguments[0].value = '{keywords}';", search_box)
-    time.sleep(0.5)
+    pace_collect("alibaba.com")  # was: sleep(0.5)
     search_box.send_keys(Keys.RETURN)
-    time.sleep(5)
+    pace_collect("alibaba.com")  # was: sleep(5)
 
     # 检查是否跳转到搜索结果页
     if 'offer_search' not in driver.current_url and '搜索' not in driver.title:
         print(f"    ⚠ 搜索可能未触发，当前URL: {driver.current_url[:60]}")
-        time.sleep(3)
+        pace_collect("alibaba.com")  # was: sleep(3)
 
 
 def parse_offers_from_html(html, target_shop_name):
@@ -134,16 +135,16 @@ def search_and_match(title, shop_name, driver):
     try:
         # 先回首页
         driver.get("https://www.1688.com/")
-        time.sleep(3)
+        pace_collect("alibaba.com")  # was: sleep(3)
 
         do_search(driver, keywords)
         # 等渲染
         for _ in range(8):
             driver.execute_script("window.scrollTo(0, document.body.scrollHeight)")
-            time.sleep(1)
-        time.sleep(2)
+            pace_collect("alibaba.com")  # was: sleep(1)
+        pace_collect("alibaba.com")  # was: sleep(2)
         driver.execute_script("window.scrollTo(0, 0)")
-        time.sleep(1)
+        pace_collect("alibaba.com")  # was: sleep(1)
 
         html = driver.page_source
         offers = parse_offers_from_html(html, shop_name)
@@ -218,7 +219,7 @@ def main():
 
     # 登录检查
     driver.get("https://www.1688.com/")
-    time.sleep(3)
+    pace_collect("alibaba.com")  # was: sleep(3)
     if '登录' in driver.title or 'login' in driver.current_url:
         print("⚠ 请手动登录1688后按回车继续...")
         driver.get("https://login.1688.com/")
