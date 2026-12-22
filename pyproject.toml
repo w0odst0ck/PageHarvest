@@ -15,6 +15,7 @@ dependencies = [
     "openpyxl>=3.1.0",
     "pandas>=2.0.0",
     "charset-normalizer>=3.0.0",
+    "briefnexus>=2.5.2,<3",
 ]
 
 [tool.setuptools.packages.find]
@@ -24,6 +25,7 @@ include = [
     "cli*",
     "core*",
     "gap*",
+    "net*",
     "pipeline*",
     "platforms*",
     "selection*",

@@ -65,6 +65,9 @@ _STATIC = _WEB_DIR / "static"
 
 from api.engine import process_upload
 from api.parser_entry import parse_detail, detect_platform
+from net.guard import guard_url
+from net.pace import pace_download, penalize
+from net.ua import ua_for_download
 
 app = Flask(__name__,
     template_folder=str(_TEMPLATES),
@@ -573,6 +576,12 @@ def download(job_id: str, fmt: str):
                             pass  # 解码失败直接跳过
                         continue
                     # 非 base64：尝试从 CDN 下载
+                    ok, reason = guard_url(url)
+                    if not ok:
+                        zf.writestr(f"{safe_title}/{idx+1:02d}.txt", f"{url}\n{reason}")
+                        failed_dl += 1
+                        continue
+                    pace_download()
                     try:
                         ext = ".jpg"
                         for e in (".png", ".webp", ".avif", ".gif"):
@@ -580,9 +589,11 @@ def download(job_id: str, fmt: str):
                                 ext = e
                                 break
                         resp = req_lib.get(url, timeout=15, headers={
-                            "User-Agent": "Mozilla/5.0",
+                            "User-Agent": ua_for_download(),
                             "Referer": "https://detail.1688.com/",
                         })
+                        if resp.status_code == 429:
+                            penalize("image-download")
                         if resp.status_code == 200:
                             fname = f"{safe_title}/{idx+1:02d}{ext}"
                             zf.writestr(fname, resp.content)
