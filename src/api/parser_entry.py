@@ -60,10 +60,19 @@ _bridge_checked = False
 
 
 def _get_bridge():
+    """Return the JS parser backend: shopdom first, local jsbridge fallback."""
     global _bridge, _bridge_checked
     if _bridge_checked:
         return _bridge
     _bridge_checked = True
+    try:
+        import shopdom as _b
+
+        _bridge = _b
+        return _bridge
+    except Exception as exc:  # noqa: BLE001 - absent or broken package
+        logger.debug("shopdom backend unavailable: %s", exc)
+
     try:
         from api.jsbridge import bridge as _b
 
@@ -74,13 +83,27 @@ def _get_bridge():
     return _bridge
 
 
+def _bridge_available(bridge) -> bool:
+    """Check whether the selected bridge backend can serve JS calls."""
+    checker = getattr(bridge, "is_available", None)
+    if checker is None:
+        checker = getattr(bridge, "is_enabled", None)
+    if checker is None:
+        return True
+    try:
+        return bool(checker())
+    except Exception as exc:  # noqa: BLE001 - probe failures mean unavailable
+        logger.debug("JS 解析器可用性检查失败: %s", exc)
+        return False
+
+
 def js_enabled() -> bool:
     """开关是否开启且桥接真的可用。"""
     value = os.environ.get(ENV_FLAG, "").strip().lower()
     if value not in {"1", "true", "yes", "on"}:
         return False
     bridge = _get_bridge()
-    return bridge is not None and bridge.is_enabled()
+    return bridge is not None and _bridge_available(bridge)
 
 
 def _fallback_allowed() -> bool:
@@ -118,15 +141,45 @@ def parse_detail(html: str, platform: Optional[str] = None) -> Optional[UnifiedD
     if js_enabled():
         bridge = _get_bridge()
         try:
-            data = bridge.parse_detail(html, platform=js_platform(platform))
+            js_pf = js_platform(platform)
+            data = bridge.parse_detail(html, platform=js_pf)
             if data:
-                return _to_unified_detail(data)
+                if not js_pf and not data.get("platform"):
+                    js_pf = bridge.detect_platform(html)
+                return _to_unified_detail(_normalize_detail_data(data, js_pf))
         except Exception as exc:  # noqa: BLE001
             if not _fallback_allowed():
                 raise
             logger.warning("JS 详情解析失败，回落原生: %s", exc)
 
     return _native_parse_detail(html, platform)
+
+
+def _normalize_detail_data(data: dict, platform: Optional[str]) -> dict:
+    """Normalize raw shopdom parser output for the UnifiedDetail converter."""
+    if not isinstance(data, dict):
+        return data
+
+    out = dict(data)
+    if not out.get("platform"):
+        out["platform"] = platform or ""
+    for key in ("product_id", "product_url"):
+        if out.get(key) is None:
+            out[key] = ""
+
+    if not out.get("spec") and out.get("model"):
+        out["spec"] = out["model"]
+    if not out.get("product_code") and out.get("sku_code"):
+        out["product_code"] = out["sku_code"]
+    if not out.get("sku_matrix") and out.get("sku_variants"):
+        out["sku_matrix"] = out["sku_variants"]
+
+    for key in ("main_images", "detail_images", "videos"):
+        if out.get(key) is None:
+            out[key] = []
+    if out.get("attributes") is None:
+        out["attributes"] = {}
+    return out
 
 
 def _to_unified_detail(data: dict) -> UnifiedDetail:

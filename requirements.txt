@@ -6,6 +6,7 @@
 # selenium>=4.18.1
 # undetected-chromedriver>=3.5.0
 briefnexus>=2.5.2,<3
+shopdom>=0.1.0,<0.2
 
 # 可选（构建 exe 需要）
 # pyinstaller>=6.0.0
