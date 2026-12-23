@@ -15,8 +15,16 @@
 const readline = require('readline');
 const { JSDOM } = require('jsdom');
 
-const { REGISTRY, loadParser, detectPlatform, platformFromUrl, detectPageType, parseDetailSafe } = require('./dispatch');
-const { toUnifiedDetail, toUnifiedProducts } = require('./mapping');
+const {
+  REGISTRY,
+  loadParser,
+  detectPlatform,
+  platformFromUrl,
+  detectPageType,
+  parseDetailSafe,
+  toUnifiedDetail,
+  toUnifiedProducts,
+} = require('shopdom');
 
 let DOMParserCtor = null;
 

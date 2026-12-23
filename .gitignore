@@ -75,9 +75,9 @@ node_modules/
 /test_jd_browser.html
 # 测试样本需要入库（解析器测试依赖）；页面不引用，不会漏给消费者
 
-# 依赖清单：package.json 需要入库（core 解析器依赖 jsdom），锁文件不入库
-/package-lock.json
+# 依赖清单：package.json 与锁文件都需要入库（解析器依赖 shopdom + jsdom，CI 用 npm ci）
 extension/dist/
+/apps/web/assets/js/vendor/
 
 # 只给自己的，永不提交
 notes/

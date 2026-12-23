@@ -6,7 +6,7 @@
  *   2. ZIP 解压 + 解析调度
  *   3. CSV / JSON / XLSX / TXT 生成
  *
- * 依赖: AlibabaParser (parsers/alibaba.js), ZKHParser (parsers/zkh.js), JDParser (parsers/jingdong.js), JSZip, XLSX
+ * 依赖: shopdom 浏览器产物 (vendor/shopdom.iife.js，全局 Shopdom), JSZip, XLSX
  */
 
 'use strict';
@@ -15,22 +15,14 @@ const PageHarvestParser = (() => {
 
   // ── 平台检测 ──
 
-  // 走 phcore 的调度逻辑，和扩展/CLI 用同一份判断。
-  // 原先这里自己写了一份顺序（alibaba 优先），与 phcore（zkh 优先）不同。
-  // 修掉跨平台误判后两种顺序结果一致，但两份代码迟早会再分叉。
-  const dispatch = (typeof __PHCore !== 'undefined' && __PHCore.createDispatch)
-    ? __PHCore.createDispatch((platform) => {
-        const table = { zkh: ZKHParser, alibaba: AlibabaParser, jingdong: JDParser };
-        return table[platform] || null;
-      })
-    : null;
+  // 解析器与调度逻辑统一来自 shopdom 库（vendor/shopdom.iife.js 暴露全局 Shopdom）。
+  const ShopdomLib = globalThis.Shopdom || null;
+  const AlibabaParser = ShopdomLib ? ShopdomLib.AlibabaParser : null;
+  const ZKHParser = ShopdomLib ? ShopdomLib.ZKHParser : null;
+  const JDParser = ShopdomLib ? ShopdomLib.JDParser : null;
 
   function detectPlatform(html) {
-    if (dispatch) return dispatch.detectPlatform(html) || 'unknown';
-    // 兜底：dispatch-core 没加载时退回本地判断
-    if (AlibabaParser.detect(html)) return 'alibaba';
-    if (ZKHParser.detect(html)) return 'zkh';
-    if (JDParser.detect(html)) return 'jingdong';
+    if (ShopdomLib) return ShopdomLib.detectPlatform(html) || 'unknown';
     return 'unknown';
   }
 
@@ -110,9 +102,9 @@ const PageHarvestParser = (() => {
 
       // 自动检测页面类型，优先级：自动 > 用户选择
       let detectedType = 'unknown';
-      if (platform === 'alibaba') detectedType = AlibabaParser.detectPageType(content);
-      else if (platform === 'zkh') detectedType = ZKHParser.detectPageType(content);
-      else if (platform === 'jingdong') detectedType = JDParser.detectPageType(content);
+      if (platform === 'alibaba') detectedType = AlibabaParser.detectPageType(content) || 'unknown';
+      else if (platform === 'zkh') detectedType = ZKHParser.detectPageType(content) || 'unknown';
+      else if (platform === 'jingdong') detectedType = JDParser.detectPageType(content) || 'unknown';
 
       // 自动检测到类型时覆盖用户选择，否则回退到用户模式
       const actualMode = (detectedType !== 'unknown') ? detectedType : mode;

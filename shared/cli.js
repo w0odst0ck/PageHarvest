@@ -24,8 +24,9 @@ const {
   platformFromUrl,
   detectPageType,
   parseDetailSafe,
-} = require('./dispatch');
-const { toUnifiedDetail, toUnifiedProducts } = require('./mapping');
+  toUnifiedDetail,
+  toUnifiedProducts,
+} = require('shopdom');
 
 const MAX_HTML_BYTES = 32 * 1024 * 1024;
 

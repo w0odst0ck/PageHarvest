@@ -9,9 +9,10 @@
     "detect": "node shared/cli.js detect",
     "parse": "node shared/cli.js parse",
     "build:ext": "node tools/build-extension.js",
-    "sync:site": "node tools/sync-site-parsers.js"
+    "build:web": "node tools/build-web.js"
   },
   "dependencies": {
-    "jsdom": "^27.0.0"
+    "jsdom": "^27.0.0",
+    "shopdom": "https://codeload.github.com/w0odst0ck/shopdom/tar.gz/refs/tags/v0.1.0"
   }
 }

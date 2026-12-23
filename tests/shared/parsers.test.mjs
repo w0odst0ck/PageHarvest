@@ -14,8 +14,8 @@ import { JSDOM } from 'jsdom';
 
 const require = createRequire(import.meta.url);
 
-const dispatch = require('../../shared/dispatch.js');
-const mapping = require('../../shared/mapping.js');
+const dispatch = require('shopdom');
+const mapping = require('shopdom');
 
 const DOMParserCtor = new JSDOM('').window.DOMParser;
 

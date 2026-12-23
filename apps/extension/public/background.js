@@ -6,11 +6,7 @@
  */
 
 const INJECT_FILES = [
-  'shared/dispatch-core.js',
-  'shared/mapping.js',
-  'shared/parsers/zkh/index.js',
-  'shared/parsers/alibaba/index.js',
-  'shared/parsers/jingdong/index.js',
+  'shopdom.iife.js',
   'injected/parser.js',
 ];
 

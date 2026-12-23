@@ -1,45 +1,33 @@
 /**
  * 页内解析器
  *
- * 这个文件连同 shared 的解析器一起被 chrome.scripting.executeScript 注入到
+ * 这个文件连同 shopdom.iife.js 一起被 chrome.scripting.executeScript 注入到
  * 目标页面里执行 —— service worker 没有 DOMParser，必须借页面的 DOM 环境。
  *
- * 注入顺序由 background.js 保证：dispatch-core → 三个解析器 → 本文件。
- * 所以这里用到的 __PHCore / ZKHParser 等都已经在页面全局上了。
+ * 注入顺序由 background.js 保证：shopdom.iife.js → 本文件。
+ * 所以这里用到的 Shopdom 全局已经挂上了。
  */
 
 (() => {
   // 诊断信息随结果一起返回，失败时 popup 能显示卡在哪一步
   const diag = {};
 
-  const core = globalThis.__PHCore;
-  if (!core) {
-    return { ok: false, error: '调度层未加载', diag: { step: 'core', globals: {
-      dispatchCore: typeof globalThis.__PHCore,
-      mapping: typeof globalThis.__PHMapping,
-      zkh: typeof globalThis.ZKHParser,
-      alibaba: typeof globalThis.AlibabaParser,
-      jingdong: typeof globalThis.JDParser,
-    } } };
+  const S = globalThis.Shopdom;
+  if (!S) {
+    return { ok: false, error: '解析库未加载', diag: { step: 'core', shopdom: typeof globalThis.Shopdom } };
   }
 
-  // 解析器是 const 词法绑定，本身不挂 globalThis；所以每个解析器脚本
-  // 末尾都显式挂了一次（见 shared/parsers/*/index.js 结尾）。
-  // 这里直接按名取即可，不需要 eval。
   function getParser(platform) {
-    const entry = core.REGISTRY[platform];
-    if (!entry) return null;
-    return globalThis[entry.global] || null;
+    const table = { zkh: S.ZKHParser, alibaba: S.AlibabaParser, jingdong: S.JDParser };
+    return table[platform] || null;
   }
-
-  const dispatch = core.createDispatch(getParser);
 
   const html = document.documentElement ? document.documentElement.outerHTML : '';
   diag.htmlLength = html.length;
   if (!html) return { ok: false, error: '页面内容为空', diag };
 
-  const byHtml = dispatch.detectPlatform(html);
-  const byUrl = dispatch.platformFromUrl(location.href || '');
+  const byHtml = S.detectPlatform(html);
+  const byUrl = S.platformFromUrl(location.href || '');
   const platform = byHtml || byUrl;
   diag.detectByHtml = byHtml;
   diag.detectByUrl = byUrl;
@@ -51,7 +39,7 @@
   diag.parserLoaded = !!parser;
   if (!parser) return { ok: false, platform, error: `解析器未加载：${platform}`, diag };
 
-  const pageType = dispatch.detectPageType(html, platform);
+  const pageType = S.detectPageType(html, platform);
   diag.pageType = pageType;
   if (!pageType) {
     return { ok: false, platform, error: '无法判断页面类型（搜索页还是详情页）', diag };
@@ -66,7 +54,7 @@
       return { ok: true, platform, pageType, data: items };
     }
 
-    const { detail, reason } = dispatch.parseDetailSafe(platform, html);
+    const { detail, reason } = S.parseDetailSafe(platform, html);
 
     // 京东新版页面是 React 渲染，HTML 里没有商品 ID 的痕迹，
     // 但页面 URL 本身就是来源（item.jd.com/<sku>.html）。
@@ -98,10 +86,7 @@
 
     // 三个平台的字段名不一致：1688 用 spec，京东用 model。
     // 不归一会导致导出 Excel 时表头不同、同一批数据对不上。
-    const mapping = globalThis.__PHMapping;
-    const unified = mapping
-      ? mapping.toUnifiedDetail(detail, platform, location.href || '')
-      : detail;
+    const unified = S.toUnifiedDetail(detail, platform, location.href || '');
 
     return { ok: true, platform, pageType, data: [unified] };
   } catch (error) {

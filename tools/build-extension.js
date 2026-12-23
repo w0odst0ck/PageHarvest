@@ -2,8 +2,11 @@
 /**
  * 构建扩展
  *
- * 扩展目录不能直接引用 shared/ —— Chrome 只能加载扩展目录内的文件，
- * 而且注入到页面的脚本路径必须可预测。所以把源文件复制成扁平结构。
+ * 扩展目录不能直接引用 node_modules/ —— Chrome 只能加载扩展目录内的文件，
+ * 而且注入到页面的脚本路径必须可预测。所以把依赖产物复制成扁平结构。
+ *
+ * 解析器不在本仓库维护：源在 shopdom 库，构建产物是
+ * node_modules/shopdom/dist/shopdom.iife.js（单一文件，暴露全局 Shopdom）。
  *
  * 不做打包、不做压缩、不引入构建工具：文件就几个，复制即可。
  * 这样源码即产物，排查问题时不用对着压缩后的代码猜。
@@ -20,35 +23,9 @@ const OUT = join(ROOT, 'apps/extension/dist');
 const COPIES = [
   // [源, 目标]（目标相对 dist）
   ['apps/extension/public', '.'], // manifest / popup / background / lib
-  ['shared/dispatch-core.js', 'shared/dispatch-core.js'],
-  ['shared/mapping.js', 'shared/mapping.js'],
-  ['shared/parsers/zkh/index.js', 'shared/parsers/zkh/index.js'],
-  ['shared/parsers/alibaba/index.js', 'shared/parsers/alibaba/index.js'],
-  ['shared/parsers/jingdong/index.js', 'shared/parsers/jingdong/index.js'],
+  ['node_modules/shopdom/dist/shopdom.iife.js', 'shopdom.iife.js'],
   ['apps/extension/src/parser.js', 'injected/parser.js'],
 ];
-
-/** 需要包一层 IIFE 的文件（注入到页面，可能被执行多次） */
-const WRAP_AS_IIFE = [
-  'shared/dispatch-core.js',
-  'shared/mapping.js',
-  'shared/parsers/zkh/index.js',
-  'shared/parsers/alibaba/index.js',
-  'shared/parsers/jingdong/index.js',
-];
-
-/**
- * 注入类脚本必须包在函数作用域里。
- *
- * 这些文件在顶层用 const 声明（const REGISTRY、const ZKHParser...）。
- * executeScript 每次点扩展都会重新注入，第二次执行时同名 const 已存在，
- * 整个文件抛 SyntaxError，一行都不会跑 —— 表现为「点了扩展没反应」。
- *
- * 包进 IIFE 后 const 变成函数作用域，重复执行互不干扰。
- */
-function wrapForInjection(source) {
-  return `(function () {\n${source}\n})();\n`;
-}
 
 function build() {
   rmSync(OUT, { recursive: true, force: true });
@@ -57,16 +34,11 @@ function build() {
   for (const [from, to] of COPIES) {
     const absFrom = join(ROOT, from);
     if (!existsSync(absFrom)) {
-      throw new Error(`缺少源文件：${from}`);
+      throw new Error(`缺少源文件：${from}（先 npm ci）`);
     }
     const absTo = join(OUT, to);
     mkdirSync(dirname(absTo), { recursive: true });
-
-    if (WRAP_AS_IIFE.includes(from)) {
-      writeFileSync(absTo, wrapForInjection(readFileSync(absFrom, 'utf8')));
-    } else {
-      cpSync(absFrom, absTo, { recursive: true });
-    }
+    cpSync(absFrom, absTo, { recursive: true });
   }
 
   verify();
@@ -82,11 +54,7 @@ function verify() {
     'popup.js',
     'background.js',
     'lib/xlsx.full.min.js',
-    'shared/dispatch-core.js',
-    'shared/mapping.js',
-    'shared/parsers/zkh/index.js',
-    'shared/parsers/alibaba/index.js',
-    'shared/parsers/jingdong/index.js',
+    'shopdom.iife.js',
     'injected/parser.js',
   ];
 
@@ -110,10 +78,10 @@ function verify() {
   const absent = listed.filter((f) => !existsSync(join(OUT, f)));
   if (absent.length) throw new Error(`background.js 引用了不存在的文件：${absent.join(', ')}`);
 
-  // MV3 service worker 不能用 CommonJS/ESM 混写；dispatch-core 走双格式导出
-  const core = readFileSync(join(OUT, 'shared/dispatch-core.js'), 'utf8');
-  if (!core.includes('__PHCore')) {
-    throw new Error('dispatch-core.js 缺浏览器侧导出（__PHCore）');
+  // shopdom iife 必须暴露浏览器全局
+  const lib = readFileSync(join(OUT, 'shopdom.iife.js'), 'utf8');
+  if (!lib.includes('var Shopdom')) {
+    throw new Error('shopdom.iife.js 没有暴露 Shopdom 全局');
   }
 }
 

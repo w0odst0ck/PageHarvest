@@ -12,7 +12,9 @@
 
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'fs';
-import { runInNewContext } from 'vm';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 let passed = 0;
 let failed = 0;
@@ -27,19 +29,11 @@ function check(name, cond, detail = '') {
   }
 }
 
-function loadParser(parserPath) {
-  const dom = new JSDOM('');
-  const src = readFileSync(parserPath, 'utf8');
-  // zkh.js 是浏览器经典脚本（IIFE 挂到顶层 const），在独立 context 里求值，
-  // 只注入它需要的 DOMParser。
-  const context = { DOMParser: dom.window.DOMParser };
-  runInNewContext(src, context);
-  // 脚本用 const 声明，不会挂到 context 对象上；再求值一次拿引用。
-  return runInNewContext('ZKHParser', context);
+const dom = new JSDOM('');
+if (typeof globalThis.DOMParser === 'undefined') {
+  globalThis.DOMParser = dom.window.DOMParser;
 }
-
-const parserPath = new URL('../apps/web/assets/js/parsers/zkh.js', import.meta.url).pathname;
-const ZKHParser = loadParser(parserPath);
+const ZKHParser = require('shopdom').ZKHParser;
 
 console.log('不依赖页面的自检：');
 check('detect 对空串返回 false', ZKHParser.detect('') === false);

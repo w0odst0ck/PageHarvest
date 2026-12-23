@@ -21,11 +21,7 @@ const ROOT = join(HERE, '..', '..');
 
 const DIST = join(ROOT, 'apps/extension/dist');
 const INJECT = [
-  'shared/dispatch-core.js',
-  'shared/mapping.js',
-  'shared/parsers/zkh/index.js',
-  'shared/parsers/alibaba/index.js',
-  'shared/parsers/jingdong/index.js',
+  'shopdom.iife.js',
   'injected/parser.js',
 ];
 
@@ -81,9 +77,9 @@ test('注入后三个解析器都挂在全局', () => {
 
   // 从页面全局求值判断，不要读 win.XXX —— JSDOM 的 window 与 globalThis
   // 不是同一个对象，赋到全局的东西未必是 window 的属性。
-  assert.equal(win.eval('typeof __PHCore'), 'object', 'dispatch-core 没挂到 __PHCore');
+  assert.equal(win.eval('typeof Shopdom'), 'object', 'shopdom 没挂到全局');
   for (const name of ['ZKHParser', 'AlibabaParser', 'JDParser']) {
-    assert.equal(win.eval(`typeof ${name}`), 'object', `${name} 没挂到全局`);
+    assert.equal(win.eval(`typeof Shopdom.${name}`), 'object', `Shopdom.${name} 不存在`);
   }
 });
 
@@ -143,30 +139,11 @@ test('不支持的页面明确报错，而不是返回空数组', () => {
   assert.equal(last.ok, false);
   assert.ok(last.error.includes('不是支持的平台'), `错误信息应说明平台不支持，实际：${last.error}`);
 });
-test('网页版解析器与真源逐字节一致', () => {
-  // 网页版曾经长期落后于共享核心：扩展侧修了跨平台误判，网页侧没跟上。
-  // 这条测试就是为了让这种分裂立刻失败，而不是等用户发现结果不对。
-  const platforms = ['zkh', 'alibaba', 'jingdong'];
-  const banner = (p) =>
-    `/*\n * ⚠️ 自动生成，不要直接改这个文件。\n * 真源：shared/parsers/${p}/index.js\n * 同步：node tools/sync-site-parsers.js\n */\n`;
-
-  for (const p of platforms) {
-    const src = readFileSync(join(ROOT, 'shared/parsers', p, 'index.js'), 'utf8');
-    const sitePath = join(ROOT, 'apps/web/assets/js/parsers', `${p}.js`);
-    assert.ok(existsSync(sitePath), `网页版缺 ${p}.js`);
-    assert.equal(
-      readFileSync(sitePath, 'utf8'),
-      banner(p) + src,
-      `${p} 与真源不一致，跑 node sync-site-parsers.js`,
-    );
-  }
-
-  // 调度逻辑同样不能分裂
-  assert.equal(
-    readFileSync(join(ROOT, 'apps/web/assets/js/dispatch-core.js'), 'utf8'),
-    readFileSync(join(ROOT, 'shared/dispatch-core.js'), 'utf8'),
-    'dispatch-core 与真源不一致，跑 node sync-site-parsers.js',
-  );
+test('网页版与扩展使用同一份 shopdom 产物', () => {
+  const lib = readFileSync(join(ROOT, 'node_modules/shopdom/dist/shopdom.iife.js'), 'utf8');
+  const web = join(ROOT, 'apps/web/assets/js/vendor/shopdom.iife.js');
+  assert.ok(existsSync(web), '网页版缺 vendor/shopdom.iife.js，先跑 npm run build:web');
+  assert.equal(readFileSync(web, 'utf8'), lib, '网页版 shopdom 与依赖不一致，跑 npm run build:web');
 });
 
 test('详情页字段名归一：京东 model → spec，1688 的 spec 不丢', () => {
@@ -189,11 +166,8 @@ test('详情页字段名归一：京东 model → spec，1688 的 spec 不丢', 
 });
 
 test('重复注入不报错（用户会反复点扩展图标）', () => {
-  // 注入的脚本在顶层用 const 声明（const REGISTRY、const ZKHParser…）。
-  // executeScript 每次点扩展都会重新注入，第二次执行时同名 const 已存在，
-  // 整个文件抛 SyntaxError，一行都不跑 —— 表现为「点了扩展没反应」。
-  //
-  // 构建时把注入文件包进 IIFE，const 变成函数作用域，重复执行互不干扰。
+  // 注入的脚本会被 executeScript 反复求值。
+  // shopdom.iife.js 是 var 声明，重复执行互不干扰。
   const dom = new JSDOM('<html><body><h1>t</h1></body></html>', { url: 'https://example.com/' });
   const win = dom.window;
   win.globalThis.document = win.document;
@@ -208,6 +182,6 @@ test('重复注入不报错（用户会反复点扩展图标）', () => {
     }, `第 ${round} 次注入不应抛错`);
   }
 
-  assert.equal(win.eval('typeof __PHCore'), 'object');
-  assert.equal(win.eval('typeof ZKHParser'), 'object');
+  assert.equal(win.eval('typeof Shopdom'), 'object');
+  assert.equal(win.eval('typeof Shopdom.ZKHParser'), 'object');
 });
