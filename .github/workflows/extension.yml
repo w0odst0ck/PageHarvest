@@ -1,0 +1,79 @@
+# 扩展构建流水线
+#
+# 扩展产物不提交到仓库（dist/ 在 .gitignore 里）：
+#   1. push main → 构建并上传 artifact（可下载 zip 装到 Chrome）
+#   2. release published → 额外把 pageharvest-extension.zip 挂到 Release
+#   3. 也可以手动触发: Actions → Extension → Run workflow
+
+name: Extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/extension/**'
+      - 'shared/**'
+      - 'tools/build-extension.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/extension.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build extension
+        run: npm run build:ext
+
+      - name: Validate manifest version against release tag
+        if: github.event_name == 'release'
+        run: |
+          node -e "
+          const fs = require('fs');
+          const tag = process.env.GITHUB_TAG;
+          const version = JSON.parse(fs.readFileSync('apps/extension/dist/manifest.json','utf8')).version;
+          const normalized = tag.replace(/^v/, '');
+          if (version !== normalized) {
+            console.error('✖ manifest version ' + version + ' != release tag ' + normalized);
+            process.exit(1);
+          }
+          console.log('✅ manifest version ' + version);
+          "
+        env:
+          GITHUB_TAG: ${{ github.event.release.tag_name }}
+
+      - name: Pack extension zip
+        run: |
+          cd apps/extension/dist
+          zip -r "$GITHUB_WORKSPACE/pageharvest-extension.zip" . \
+            -x '*.DS_Store' '__MACOSX/*' '*.map'
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pageharvest-extension-${{ github.sha }}
+          path: pageharvest-extension.zip
+          if-no-files-found: error
+
+      - name: Upload to Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: pageharvest-extension.zip
