@@ -76,6 +76,10 @@ def _get_bridge():
     try:
         from api.jsbridge import bridge as _b
 
+        if not _node_reachable():
+            logger.debug("JS 桥接可用但 node 不在 PATH，跳过本地桥")
+            _bridge = None
+            return _bridge
         _bridge = _b
     except Exception as exc:  # noqa: BLE001 - 缺 Node / 缺模块都归为不可用
         logger.debug("JS 解析器桥接不可用: %s", exc)
@@ -95,6 +99,16 @@ def _bridge_available(bridge) -> bool:
     except Exception as exc:  # noqa: BLE001 - probe failures mean unavailable
         logger.debug("JS 解析器可用性检查失败: %s", exc)
         return False
+
+
+def _node_reachable() -> bool:
+    """Cheap PATH check for the node binary (jsbridge fallback backend)."""
+    import shutil
+
+    node = os.environ.get("PAGEHARVEST_NODE", "").strip()
+    if node:
+        return True
+    return shutil.which("node") is not None
 
 
 def js_enabled() -> bool:
@@ -162,7 +176,10 @@ def _normalize_detail_data(data: dict, platform: Optional[str]) -> dict:
 
     out = dict(data)
     if not out.get("platform"):
-        out["platform"] = platform or ""
+        # Store the native (Chinese) name directly: _to_unified_detail
+        # normalizes existing platform values too, but writing the
+        # final form here keeps the fallback path unambiguous.
+        out["platform"] = native_platform(platform) or "" if platform else ""
     for key in ("product_id", "product_url"):
         if out.get(key) is None:
             out[key] = ""
