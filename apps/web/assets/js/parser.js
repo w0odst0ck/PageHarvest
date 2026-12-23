@@ -17,13 +17,15 @@ const PageHarvestParser = (() => {
 
   // 解析器与调度逻辑统一来自 shopdom 库（vendor/shopdom.iife.js 暴露全局 Shopdom）。
   const ShopdomLib = globalThis.Shopdom || null;
-  const AlibabaParser = ShopdomLib ? ShopdomLib.AlibabaParser : null;
-  const ZKHParser = ShopdomLib ? ShopdomLib.ZKHParser : null;
-  const JDParser = ShopdomLib ? ShopdomLib.JDParser : null;
+  if (!ShopdomLib) {
+    throw new Error('解析库未加载：vendor/shopdom.iife.js（先 npm run build:web）');
+  }
+  const AlibabaParser = ShopdomLib.AlibabaParser;
+  const ZKHParser = ShopdomLib.ZKHParser;
+  const JDParser = ShopdomLib.JDParser;
 
   function detectPlatform(html) {
-    if (ShopdomLib) return ShopdomLib.detectPlatform(html) || 'unknown';
-    return 'unknown';
+    return ShopdomLib.detectPlatform(html) || 'unknown';
   }
 
   // ── ZIP 快速扫描（提前检测平台，不等全量解析） ──

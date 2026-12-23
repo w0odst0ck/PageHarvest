@@ -20,6 +20,9 @@ const require = createRequire(import.meta.url);
 const dispatch = require('shopdom');
 
 const DOMParserCtor = new JSDOM('').window.DOMParser;
+if (typeof globalThis.DOMParser === 'undefined') {
+  globalThis.DOMParser = DOMParserCtor;
+}
 
 /** 造一张新版卡片。suffix 模拟每次构建都会变的哈希。 */
 function newCard({ id, title, price, shop, suffix = 'aaaa1111', ad = false }) {

@@ -18,6 +18,9 @@ const dispatch = require('shopdom');
 const mapping = require('shopdom');
 
 const DOMParserCtor = new JSDOM('').window.DOMParser;
+if (typeof globalThis.DOMParser === 'undefined') {
+  globalThis.DOMParser = DOMParserCtor;
+}
 
 // ─────────────────────────────────────────────
 // 调度层
